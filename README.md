@@ -1,8 +1,8 @@
 # Unitree Firmware Tools
 
-![version](https://img.shields.io/badge/version-2.1.15-blue)
+![version](https://img.shields.io/badge/version-2.1.16-blue)
 ![Go2](https://img.shields.io/badge/Go2-1.1.1--1.1.15-brightgreen)
-![G1](https://img.shields.io/badge/G1-1.4.0--1.5.4-brightgreen)
+![G1](https://img.shields.io/badge/G1-1.4.0--1.5.6-brightgreen)
 ![R1](https://img.shields.io/badge/R1-1.4.2-brightgreen)
 ![secondary development](https://img.shields.io/badge/secondary%20development-unlock-orange)
 
@@ -28,7 +28,7 @@ resulting from its use.
 | Robot | Firmware versions |
 |---|---|
 | **R1** | 1.4.2 |
-| **G1** | 1.4.0, 1.4.5, 1.4.9, 1.5.3, 1.5.4 |
+| **G1** | 1.4.0, 1.4.5, 1.4.9, 1.5.3, 1.5.4, 1.5.6 |
 | **Go2** | 1.1.1, 1.1.2, 1.1.3, 1.1.4, 1.1.6, 1.1.7, 1.1.11, 1.1.14, 1.1.15 |
 
 AIR and PRO editions. EDU robots already have secondary development, so the tool shows it as on
