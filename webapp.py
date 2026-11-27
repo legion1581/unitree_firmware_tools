@@ -73,9 +73,8 @@ _AUTOBUILD = {"tried": False}
 
 
 def maybe_autobuild(robot):
-    """On first run, kick off the backup-store build once, in the background.
-    Go2-only (p8 layout); skipped if one is already built or a job is running."""
-    if _AUTOBUILD["tried"] or robot is None or robot.platform != "Go2":
+    """Build the Go2/R1 store once unless built or another job is running."""
+    if _AUTOBUILD["tried"] or robot is None or robot.platform not in ("Go2", "R1"):
         return
     if not partitions._partitions().get("userdata"):
         _AUTOBUILD["tried"] = True
@@ -516,7 +515,7 @@ class Handler(BaseHTTPRequestHandler):
         """The store contents + whether a build is running (job id)."""
         out = bkstore.listing()
         cur = _JOBS.get(_CURRENT["id"])
-        out["job"] = cur.id if (cur and not cur.done and cur.name.startswith(("Build", "Re-image"))) else None
+        out["job"] = cur.id if (cur and not cur.done and cur.name.startswith(("Build", "Re-image", "Wipe p8"))) else None
         return out
 
     def _backup_file(self, name):
@@ -524,7 +523,7 @@ class Handler(BaseHTTPRequestHandler):
         info = bkstore.file_info(name)
         if not info:
             if flash._P8_BUSY:
-                return self._json({"error": "a backup build is in progress; try again shortly"}, 409)
+                return self._json({"error": "a p8 operation is in progress; try again shortly"}, 409)
             return self._json({"error": f"{name} is not in the backup store yet"}, 404)
         path, size = info
         area = name[:-len(".img.gz")] if name.endswith(".img.gz") else name
@@ -591,7 +590,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": str(e)}, 400)
             _after_reply(lambda: subprocess.run(["systemctl", "reboot"]), delay=1.5)
             return self._json({"ok": True, "rebooting": True, "plan": plan, "lines": lines})
-        return self._json({"error": "bad action (expected build|rebuild|backup_one|backup_p7)"}, 400)
+        if action == "wipe_p8":
+            if body.get("confirm") != "WIPE P8":
+                return self._json({"error": "explicit WIPE P8 confirmation required"}, 400)
+            job = start_job("Wipe p8 partition", lambda job: bkstore.wipe(job.log))
+            if not job:
+                return self._json({"error": "another operation is already running"}, 409)
+            return self._json({"job": job.id})
+        return self._json({"error": "bad action (expected build|rebuild|backup_one|backup_p7|wipe_p8)"}, 400)
 
     def _mcu_action(self, body):
         """Flash the main MCU to the chosen firmware version (background job)."""
@@ -750,9 +756,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             out["secdev"] = {"on": None, "verdict": f"status error: {e}", "checks": []}
         cur = _JOBS.get(_CURRENT["id"])
-        # the backup-store build/re-image has its own poller on the Backup tab;
-        # don't let the secdev poller adopt it here
-        if cur and not cur.done and not cur.name.startswith(("Build", "Re-image", "Main MCU")):
+        # Backup and MCU operations have their own pollers on the Backup tab.
+        if cur and not cur.done and not cur.name.startswith(("Build", "Re-image", "Wipe p8", "Main MCU")):
             out["job"] = cur.id
         out["backup_building"] = bool(cur and not cur.done and cur.name.startswith(("Build", "Re-image", "Main MCU")))
         return out
@@ -856,8 +861,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def apply_defaults(port, service_mode, log=print):
-    """Guardian and the web UI service are ON unless the user switched them off.
-    Returns True if this process should hand over to the (newly installed) service."""
+    """Prepare Go2/R1 p8 once, then enable the guardian and web UI by default."""
+    if Handler.robot and Handler.robot.platform in ("Go2", "R1"):
+        try:
+            bkstore.initialize(log=log)
+        except Exception as e:       # never keep the web UI from starting
+            log(f"p8 preparation failed (backups unavailable until fixed): {e}")
     p = prefs.load()
     if "guardian" not in p:
         if not supervisor.status()["installed"]:

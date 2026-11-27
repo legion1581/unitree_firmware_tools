@@ -1,6 +1,6 @@
 # Unitree Firmware Tools
 
-![version](https://img.shields.io/badge/version-2.1.16-blue)
+![version](https://img.shields.io/badge/version-2.1.18-blue)
 ![Go2](https://img.shields.io/badge/Go2-1.1.1--1.1.15-brightgreen)
 ![G1](https://img.shields.io/badge/G1-1.4.0--1.5.6-brightgreen)
 ![R1](https://img.shields.io/badge/R1-1.4.2-brightgreen)
@@ -47,19 +47,24 @@ If nothing matches, it refuses rather than guesses.
 - **Guardian failsafe**: keeps SSH alive, keeps root login working across OTA updates, and brings
   WiFi back if the Unitree stack fails to boot. Installed on first run, switchable in Settings.
 - **Services**: start and stop any Unitree service.
-- **Backup** (Go2): a one-time **build** images every partition except p7 into a store on
+- **Backup** (Go2, R1): a one-time **build** images the loader and p1–p6 into a store on
   p8 (`backup_partitions/`), then the web UI hands each `.img.gz` out for download — so you
-  download at full LAN speed from the normal server, with no networking in the pivot. The
-  build first grows p8's filesystem to fill its partition (the factory fs is only ~half of
-  it), for room. `spl`/`uboot`/`uni`/`boot` are flagged **critical** (the minimum to recover
-  a damaged board); `spl` is the raw loader area before p1, `uni` holds the robot's identity.
-  The big ext4 images — `p8_original` and `p7_rootfs` — use `e2image` + `gzip` (used blocks
-  only); the small ones are raw `dd` + `gzip`. Partitions are only ever read. **p7 (rootfs)**
-  is the running root, so imaging it needs a reboot: the Backup tab's p7 button arms the same
-  shutdown pivot as Flash, which (with p7 unmounted) writes `p7_rootfs.img.gz` into the store;
-  it appears for download when the robot is back. On first run the build starts automatically
-  in the background. The store lives on the robot — **download the images to your computer**,
-  or grab them all with *Download all (.zip)*.
+  download at full LAN speed from the normal server, with no networking in the pivot. p8 is
+  only the storage medium and is **not included in its own backup**. `spl`/`uboot`/`uni`/`boot`
+  are flagged **critical** (the minimum to recover a damaged board); `spl` is the raw loader
+  area before p1, and `uni` holds the robot's identity. The small images are raw `dd` + `gzip`.
+  **p7 (rootfs)** is the running root, so imaging it needs a reboot: the Backup tab's p7 button
+  arms the same shutdown pivot as Flash, which writes `p7_rootfs.img.gz` with `e2image` + `gzip`
+  (used blocks only); it appears for download when the robot is back. On first run the build
+  starts automatically in the background. The store lives on the robot — **download the images
+  to your computer**, or grab them all with *Download all (.zip)*.
+- **p8 initialization and wipe**: on installation p8 is prepared once, and **nothing on it is
+  deleted**. If it has no ext4 filesystem, one is created across the whole partition. If it
+  already holds a backup store (or the `.unitree_firmware_tools_initialized` marker), it is left
+  as it is. Otherwise its filesystem is grown to fill the partition and the empty backup store is
+  created next to the existing factory files. The Backup tab's **Danger Zone** has a separately
+  confirmed *Wipe p8 partition* action; it permanently deletes every file and all on-robot backup
+  images, then recreates the marker and empty store. Download everything you need first.
 - **Flash** (Go2, same tab): reflash the root filesystem (p7) from a compressed rootfs image.
   The `.img.gz` is staged as a file on p8 (the factory `linux-rootfs.img` can be deleted to
   make room; nothing else on p8 is touched), verified (ext4 + fits p7), then written **at

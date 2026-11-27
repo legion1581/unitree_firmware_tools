@@ -397,11 +397,11 @@
   </div>
   <details class="help">
     <summary>How partition backups work</summary>
-    <p class="note" style="margin-top:8px">The images are built once on the robot's <span class="mono">p8</span> (its filesystem is first
-    grown to fill the partition for room), then downloaded from here — partitions are only ever read, never written.
-    <span class="mono">uni</span> holds this robot's identity, so keep it safe. The big ext4 images
-    (<span class="mono">p8_original</span>, <span class="mono">p7_rootfs</span>) are <span class="mono">e2image</span>+gzip
-    (used blocks only). <b>p7 (rootfs) needs a reboot</b> to image, because it is the running root.</p>
+    <p class="note" style="margin-top:8px">The images are built once on the robot's <span class="mono">p8</span>, then downloaded
+    from here — source partitions are only ever read, never written. The store contains the loader and p1–p6, plus
+    <span class="mono">p7_rootfs</span>; <b>p8 itself is not backed up.</b> <span class="mono">uni</span> holds this robot's
+    identity, so keep it safe. The p7 image uses <span class="mono">e2image</span>+gzip (used blocks only), and
+    <b>p7 needs a reboot</b> because it is the running root.</p>
   </details>
 
   <div class="panel" id="flashPanel" style="margin-top:18px">
@@ -415,6 +415,17 @@
     <div class="bd" id="mcuBody"><p class="note">loading…</p></div>
   </div>
   <div id="mcuHelp"></div>
+
+  <details class="panel" id="p8Danger" style="margin-top:18px;border-color:var(--bad)">
+    <summary style="cursor:pointer;padding:14px 16px"><span class="bad"><b>Danger zone</b></span></summary>
+    <div class="bd" style="border-top:1px solid var(--line)">
+      <p class="bad" style="margin-top:0"><b>Wiping p8 permanently deletes every file on it, including all partition backups.</b></p>
+      <p class="note">Download every backup you need to your computer before continuing. Files deleted from p8 cannot be
+      recovered by this tool. Afterwards p8 holds only an empty backup folder.</p>
+      <label><input type="checkbox" id="p8WipeSaved" onchange="p8WipeGate()"> I have downloaded and saved everything I need on my computer.</label>
+      <div class="row" style="margin-top:12px"><button class="danger" id="p8WipeBtn" onclick="wipeP8()" disabled>Wipe p8 partition</button></div>
+    </div>
+  </details>
 </section>
 
 <!-- SETTINGS -->
@@ -894,11 +905,12 @@ async function loadBackup(){
   let d;
   try{ d = await api("/api/backup"); }catch(e){ if(!(e instanceof AuthError)) $("bkBody").innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
   BK = d;
+  p8WipeGate();
   if(d.error){ $("bkBody").innerHTML = `<p class="note">${esc(d.error)}</p>`; return; }
-  // a build is running -> show its live log and keep polling
+  // an exclusive p8 operation is running -> show its log and keep polling
   if(d.job || d.busy){
     if(d.job) bkWatch(d.job);
-    else { $("bkBody").innerHTML = `<p class="warn">A backup build is in progress…</p>`; clearTimeout(bkPoll); bkPoll = setTimeout(loadBackup, 1500); }
+    else { $("bkBody").innerHTML = `<p class="warn">A p8 operation is in progress…</p>`; clearTimeout(bkPoll); bkPoll = setTimeout(loadBackup, 1500); }
     return;
   }
   const p7busy = !!(d.p7 && d.p7.armed && d.p7.armed.armed && d.p7.armed.mode==="backup");
@@ -932,11 +944,12 @@ function bkWatch(id){
     let j;
     try{ j = await api("/api/job/"+id); }catch(e){ return; }
     const log = `<pre style="white-space:pre-wrap;background:var(--sunken);padding:10px;border-radius:6px;font:12px var(--mono);max-height:320px;overflow:auto">${esc(j.name+"\n\n"+j.lines.join("\n")+(j.done?(j.ok?"\n[done]":"\n[failed]"):"\n…"))}</pre>`;
-    const one = /^Re-image/.test(j.name||"");
-    const hdr = one ? `<b>${esc(j.name)}…</b> re-capturing one image to p8.`
-                    : `<b>Building partition backups…</b> the robot is imaging to p8; this takes a few minutes.`;
-    $("bkBody").innerHTML = `<p class="warn" style="margin-top:0">${hdr}</p>`+log;
-    if(j.done){ clearTimeout(bkPoll); setTimeout(loadBackup, 600); }
+    const one = /^Re-image/.test(j.name||""), wipe = /^Wipe p8/.test(j.name||"");
+    const hdr = wipe ? `<b>Wiping p8…</b> all files and backups on the partition are being permanently deleted.`
+                     : one ? `<b>${esc(j.name)}…</b> re-capturing one image to p8.`
+                           : `<b>Building partition backups…</b> the robot is imaging to p8; this takes a few minutes.`;
+    $("bkBody").innerHTML = `<p class="${wipe?"bad":"warn"}" style="margin-top:0">${hdr}</p>`+log;
+    if(j.done){ clearTimeout(bkPoll); p8WipeGate(); setTimeout(loadBackup, 600); }
     else bkPoll = setTimeout(render, 1000);
   };
   render();
@@ -952,13 +965,28 @@ async function bkBuild(){
 }
 async function reimageOne(area){
   if(busy) return;
-  const nice = area==="userdata" ? "p8 (userdata)" : area;
-  if(!(await uiConfirm(`Re-image ${nice}? This re-captures just that one image into the on-robot backup store on p8 — the partition itself is only read. Takes a moment; the others are left as they are.`, {ok:"Re-image", title:"Re-image "+nice}))) return;
+  if(!(await uiConfirm(`Re-image ${area}? This re-captures just that one image into the on-robot backup store on p8 — the partition itself is only read. Takes a moment; the others are left as they are.`, {ok:"Re-image", title:"Re-image "+area}))) return;
   try{
     const r = await api("/api/backup","POST",{action:"backup_one", area});
     if(r.job) bkWatch(r.job);
     else if(r.error) uiAlert(r.error);
   }catch(e){ if(!(e instanceof AuthError)) uiAlert(e.message); }
+}
+function p8WipeGate(){
+  const saved = $("p8WipeSaved"), btn = $("p8WipeBtn");
+  if(!saved || !btn) return;
+  btn.disabled = !saved.checked || busy || !!(BK && (BK.busy || BK.job));
+}
+async function wipeP8(){
+  if(!$("p8WipeSaved").checked || $("p8WipeBtn").disabled) return;
+  if(!(await uiConfirm("Final warning: wipe p8 and permanently delete EVERY file and partition backup on it?\n\nOnly continue if everything you need is already saved on your computer. This cannot be undone.", {danger:true, ok:"WIPE P8", title:"Wipe p8 partition"}))) return;
+  $("p8WipeSaved").checked = false;
+  $("p8WipeBtn").disabled = true;
+  try{
+    const r = await api("/api/backup","POST",{action:"wipe_p8",confirm:"WIPE P8"});
+    if(r.job) bkWatch(r.job);
+    else if(r.error){ uiAlert(r.error); p8WipeGate(); }
+  }catch(e){ if(!(e instanceof AuthError)){ uiAlert(e.message); p8WipeGate(); } }
 }
 function fmtMMSS(s){ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
 let p7Tick=null, p7Ping=null;

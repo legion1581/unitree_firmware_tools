@@ -40,9 +40,8 @@ EXT4_MAGIC = 0xEF53
 ROOTFS_LABEL = "linuxroot"      # the Go2 p7 rootfs ext4 volume label
 CHUNK = 1 << 20
 
-# Set True by bkstore while it has exclusive use of p8 (imaging it unmounted);
-# _ensure_stage refuses to mount during that window so nobody reads a half-built
-# filesystem out from under the imager.
+# Set True while bkstore builds, initializes, or wipes p8. _ensure_stage refuses
+# to mount during that window so readers cannot race an exclusive p8 operation.
 _P8_BUSY = False
 
 
@@ -137,8 +136,7 @@ def _unmount_stage_if_ours():
 
 
 def _umount_p8_fully():
-    """Unmount p8 from wherever it is mounted, so it can be imaged cleanly.
-    Tries a lazy unmount as a fallback. Used by bkstore before imaging p8."""
+    """Unmount p8 before formatting, checking, growing, or remounting it."""
     dev = _stage_dev()
     if not dev:
         return
@@ -148,6 +146,8 @@ def _umount_p8_fully():
             return
         if _run(["umount", mp]).returncode != 0:
             _run(["umount", "-l", mp])
+    if _mountpoint_of(dev):
+        raise IOError(f"could not unmount {dev}; refusing to operate on it")
 
 
 def _fs_free(mp):
