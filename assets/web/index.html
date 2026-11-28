@@ -86,8 +86,8 @@
   #err:empty{display:none}
 
   dl.kv{display:grid;grid-template-columns:130px 1fr;margin:0;row-gap:0}
-  dl.kv#kv-robotset{grid-template-columns:200px 1fr}
-  @media (max-width:600px){dl.kv#kv-robotset{grid-template-columns:130px 1fr}}
+  dl.kv#kv-robot{grid-template-columns:200px 1fr}
+  @media (max-width:600px){dl.kv#kv-robot{grid-template-columns:130px 1fr}}
   dl.kv dt,dl.kv dd{padding:7px 0;border-bottom:1px solid var(--line);margin:0}
   dl.kv dt{color:var(--muted)}
   dl.kv dd{font-family:var(--mono);font-size:13px;word-break:break-word;white-space:pre-line}
@@ -271,7 +271,7 @@
     <button class="iconbtn" onclick="logout()" title="log out"><svg class="i"><use href="#i-out"/></svg></button>
   </div>
   <nav>
-    <a data-tab="status">Status</a>
+    <a data-tab="overview">Overview</a>
     <a data-tab="secdev">Secondary development</a>
     <a data-tab="services">Services</a>
     <a data-tab="network">Network</a>
@@ -284,8 +284,8 @@
 <main>
 <div id="err"></div>
 
-<!-- STATUS -->
-<section id="tab-status">
+<!-- OVERVIEW -->
+<section id="tab-overview">
   <div class="grid">
     <div class="panel">
       <div class="hd"><h3>Robot</h3></div>
@@ -460,11 +460,6 @@
         <div class="row" style="margin-top:12px"><button onclick="logout()">Log out</button></div>
       </div>
     </div>
-  </div>
-
-  <div class="panel" id="robotset-panel">
-    <div class="hd"><h3>Robot</h3><span class="sub">app pairing key, Unitree cloud and OTA</span></div>
-    <div class="bd"><dl class="kv" id="kv-robotset"></dl></div>
   </div>
 
   <div class="panel">
@@ -663,15 +658,15 @@ async function start(){
     if(!left) showLogin();
   };
   tick(); sessTimer = setInterval(tick, 1000);
-  showTab(location.hash.slice(1) || "status");
+  showTab(location.hash.slice(1) || "overview");
   refresh();
   clearInterval(statTimer); statTimer = setInterval(()=>{ if(!busy) refresh(); }, 15000);
 }
 
 /* ---- tabs ---- */
-const TABS = ["status","secdev","services","network","backup","settings","console"];
+const TABS = ["overview","secdev","services","network","backup","settings","console"];
 function showTab(t){
-  if(!TABS.includes(t)) t = "status";
+  if(!TABS.includes(t)) t = "overview";
   TABS.forEach(x=>$("tab-"+x).classList.toggle("on", x===t));
   document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on", a.dataset.tab===t));
   history.replaceState(null, "", "#"+t);
@@ -686,7 +681,7 @@ document.querySelectorAll("nav a").forEach(a=>a.onclick=()=>showTab(a.dataset.ta
 async function refreshAll(){
   const b = $("refreshAllBtn"); if(b.disabled) return;
   b.classList.add("spin"); b.disabled = true;
-  const t = (location.hash||"#status").slice(1);
+  const t = (location.hash||"#overview").slice(1);
   try{
     const jobs = [refresh()];
     if(t==="secdev") jobs.push(probe());
@@ -745,8 +740,8 @@ function renderNet(n){
   // the first status call only starts the probe; look again shortly instead of in 15 s
   if(i.online==null && !renderNet.retried){ renderNet.retried = true; setTimeout(refresh, 3000); }
 }
-// Robot-wide switches. Status shows a one-line summary (robotSummaryHtml); they are
-// changed in Settings → Robot, the single home for the pairing key and these switches.
+// Robot-wide switches, shown and changed in the Overview → Robot panel, the single
+// home for the pairing key and these switches.
 // sta_t = the robot's link to the Unitree cloud (RemoteConnectionEnabled). The app calls a
 // connection through that link "STA-T" (remote), next to STA-L (same Wi-Fi) and AP (robot hotspot).
 const TOGGLES = {
@@ -762,7 +757,7 @@ const TOGGLES = {
     askOn:"Allow Unitree OTA updates?\n\nThe update agent starts and the Unitree app can install updates until the next reboot. An update can replace patched files (secondary development) and parts of a custom image.",
     askOff:"Stop allowing Unitree OTA updates?\n\nThe update agent stops and the app can't install updates until it is allowed again."},
 };
-// Editable switch rows for Settings → Robot. Status uses robotSummaryHtml instead.
+// Editable switch rows for the Overview → Robot panel.
 function toggleRowsHtml(t){
   if(!t || t.error) return "";
   return Object.keys(TOGGLES).map(name=>{
@@ -783,7 +778,7 @@ async function flipToggle(name, on){
   }catch(e){ if(!(e instanceof AuthError)) uiAlert(e.message); }
   refresh();
 }
-// Editable AES-key row for Settings → Robot. Status uses robotSummaryHtml instead.
+// Editable AES-key row for the Overview → Robot panel.
 function aesRowHtml(k){
   // no key file = firmware whose pairing doesn't use one (e.g. Go2 1.1.11): no actions
   if(!k || !k.present) return `<dt>AES key</dt><dd style="color:var(--muted)">not found</dd>`;
@@ -868,25 +863,6 @@ function postureOpts(){
        check:"The dog is lying down on the ground"};
 }
 
-// Status shows the robot switches + pairing key as one read-only glance line; the actual
-// controls live in Settings → Robot. "Change →" jumps there and scrolls that panel into view.
-function robotSummaryHtml(s){
-  const t = s.toggles || {}, parts = [];
-  if(t.internet && t.internet.available) parts.push("STA-T " + (t.internet.on ? "on" : "off"));
-  if(t.ota && t.ota.available) parts.push("OTA " + (t.ota.on ? "allowed" : "off"));
-  const k = s.aes_key;
-  if(k) parts.push("key " + (k.present ? (k.error ? "error" : "set") : "none"));
-  if(!parts.length) return "";
-  return `<dt>Robot controls</dt><dd>${esc(parts.join(" · "))} `+
-    `<a href="#settings" onclick="goRobotSettings();return false" `+
-    `style="font-family:var(--sans);white-space:nowrap">Change →</a></dd>`;
-}
-function goRobotSettings(){
-  showTab("settings");
-  const p = $("robotset-panel");
-  if(p) p.scrollIntoView({behavior:"smooth", block:"start"});
-}
-
 function renderStatus(s){
   S = s;
   if(s.version){ $("c-ver").textContent = "v"+s.version; }
@@ -907,7 +883,7 @@ function renderStatus(s){
     ["Secure boot", secureBootText(sb, s.loader_magic)],
     ["Secondary dev", onOff(sd.on) + (sd.pending ? ", power-cycle required" : ""), sd.pending ? "warn" : onCls(sd.on)],
     s.identity_error ? ["Identity", s.identity_error, "bad"] : ["Identity from", "/dev/uni_sec"],
-  ]) + robotSummaryHtml(s);  // glance line; the editable controls live in Settings → Robot
+  ]) + aesRowHtml(s.aes_key) + toggleRowsHtml(s.toggles);  // pairing key + STA-T/OTA, editable here
   const y = s.system||{};
   const dtdd = (k,v)=>`<dt>${k}</dt><dd>${v}</dd>`;
   const usg = (used,total)=>{
@@ -1490,9 +1466,6 @@ function renderSettings(s){
     ? `Runs this page as a systemd service on port ${w.port||"?"}, started at every boot.`
     : `Runs this page as a systemd service, started at every boot. Right now it was started by hand on port ${s.port}.`;
   if(s.version) $("upd-cur").textContent = "v"+s.version;
-  const rs = aesRowHtml(s.aes_key) + toggleRowsHtml(s.toggles);
-  $("kv-robotset").innerHTML = rs;
-  $("robotset-panel").style.display = rs ? "" : "none";
 }
 async function updateCheck(){
   const note = $("upd-note"); note.className="note"; note.textContent = "checking GitHub…";
