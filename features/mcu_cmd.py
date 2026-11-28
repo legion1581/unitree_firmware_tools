@@ -1,5 +1,14 @@
 """
-bms.py — switch the Go2 off at the battery, through the MCU.
+mcu_cmd.py — Go2 SoC -> MCU commands: switch the robot off at the battery, and
+drive the status RGB LED. Both ride the same 84-byte command frame on
+/dev/GBUNICH7 that basic_service normally sends.
+
+Status LED (MCU 0x08006384, verified on a Go2 by eye): command byte 3 = mode,
+byte 4 = effect (1 = breathing for modes 13..18). Modes 13 red, 14 yellow,
+15 blue, 16 green, 17 cyan, 18 purple, 19 off. The MCU keeps the last mode when
+frames stop, so a blink is just alternating colour / off frames.
+
+Battery off:
 
 `poweroff` on the Go2 only halts the SoC: the battery keeps the rest of the robot
 powered. A real power-off is a BMS "off" command, which the SoC hands to the MCU on
@@ -138,6 +147,27 @@ def detect(dev=DEV, secs=3.0):
     seen = {relay[j + 2] for j in range(len(relay) - 3) if relay[j] == 0xFE and relay[j + 1] == 0xEF}
     kinds = {TYPES[t] for t in seen if t in TYPES}
     return kinds.pop() if len(kinds) == 1 else None
+
+
+LED_MODES = {"red": 13, "yellow": 14, "blue": 15, "green": 16, "cyan": 17, "purple": 18, "off": 19}
+
+
+def led_frame(color, breathing=False):
+    """An 84-byte command frame that sets the status LED to `color`."""
+    f = bytearray(84)
+    f[0], f[1] = 0xFE, 0xFD
+    f[3] = LED_MODES[color]
+    f[4] = 1 if breathing and 13 <= f[3] <= 18 else 0
+    struct.pack_into("<I", f, 0x50, crc32_core(f, 20))
+    return bytes(f)
+
+
+def write_led(dirpath, color):
+    """Drop dirpath/on.bin (colour) + off.bin for the shutdown pivot's blinker."""
+    os.makedirs(dirpath, exist_ok=True)
+    for name, c in (("on.bin", color), ("off.bin", "off")):
+        with open(os.path.join(dirpath, name), "wb") as fh:
+            fh.write(led_frame(c))
 
 
 def write_frames(dirpath, kind):

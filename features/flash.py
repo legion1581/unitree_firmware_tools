@@ -26,7 +26,7 @@ import shutil
 import stat
 import subprocess
 
-from features import partitions
+from features import mcu_cmd, partitions
 
 TARGET_LABEL = "rootfs"            # the partition this flashes (mounted at /)
 STAGE_LABEL = "userdata"           # the partition the image is staged on
@@ -409,6 +409,14 @@ if [ -d "$LED" ]; then
   $BB printf 150 > "$LED/delay_on" 2>/dev/null
   $BB printf 150 > "$LED/delay_off" 2>/dev/null
 fi
+# head status LED through the MCU: blink (purple = flashing p7, cyan = backing it up)
+LEDPID=
+if [ -f /led/on.bin ] && [ -e /dev/GBUNICH7 ]; then
+  $BB stty -F /dev/GBUNICH7 3000000 raw -echo -hupcl 2>/dev/null
+  ( exec 4>/dev/GBUNICH7
+    while : ; do $BB cat /led/on.bin >&4; $BB usleep 300000; $BB cat /led/off.bin >&4; $BB usleep 300000; done ) &
+  LEDPID=$!
+fi
 # release the old root so the target partition (p7) is not mounted
 $BB umount /oldroot 2>/dev/null || $BB umount -l /oldroot 2>/dev/null
 # mount staging (p8) rw, for the image/store and a persistent log
@@ -483,6 +491,7 @@ esac
 $BB sync
 if [ "{dbg}" = "1" ]; then log "debug: holding in pivot {grace}s (nc :2323 up); 'reboot -f' to leave early"; $BB sleep {grace}; fi
 log "=== handler done; {fin_word} ==="
+[ -n "$LEDPID" ] && {{ $BB kill $LEDPID 2>/dev/null; $BB usleep 400000; }}
 [ -d /bmsoff ] && log "switching the battery off through the MCU ($($BB ls /bmsoff | $BB wc -l) BMS frame(s)); no line after this = power cut"
 $BB umount /stage 2>/dev/null
 $BB sync
@@ -557,16 +566,23 @@ def arm(mode="dry", image_name=STAGE_IMG, log=None, debug=False, require_rootfs=
         dst = RAMFS + src
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copy2(src, dst)
+    # head status LED through the MCU while the pivot works: blinking purple for a
+    # rootfs flash (and its dry run), cyan for a p7 backup
+    try:
+        if os.path.exists(mcu_cmd.DEV):
+            mcu_cmd.write_led(os.path.join(RAMFS, "led"), "cyan" if mode == "backup" else "purple")
+    except Exception as e:                     # cosmetic: never block on it
+        if log:
+            log(f"status LED unavailable ({e})")
     # "poweroff" alone only halts the SoC; the battery keeps the robot powered.
     # For a real power-off the pivot sends the BMS-off command through the MCU,
     # so detect the battery type now (Python is still here) and leave its frames.
     bms_kind = None
     if final_action == "poweroff":
         try:
-            from features import bms
-            bms_kind = bms.detect()
+            bms_kind = mcu_cmd.detect()
             if bms_kind:
-                bms.write_frames(os.path.join(RAMFS, "bmsoff"), bms_kind)
+                mcu_cmd.write_frames(os.path.join(RAMFS, "bmsoff"), bms_kind)
             if log:
                 log(f"battery: {bms_kind} — the pivot switches it off through the MCU" if bms_kind
                     else "battery type not detected — the pivot falls back to a SoC poweroff")
