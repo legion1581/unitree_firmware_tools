@@ -1,5 +1,5 @@
 """
-mcu_update.py — flash the Go2 main MCU (motor/power controller) firmware.
+mcu_update.py — flash the Go2 sensor MCU (sensor / housekeeping controller) firmware.
 
 A main-MCU update is the two files an OTA's basic_module ships:
     /unitree/robot/tool/boot/AppPublic.bin   the MCU firmware image
@@ -216,7 +216,7 @@ def update(version, log=print, robot_info=None, device=None):
                 _sh(cmd, log, list(range(256)))
             except Exception:
                 pass
-        log("Main MCU update complete. Power-cycle the robot to boot the new MCU firmware.")
+        log("Sensor MCU flash complete. Power-cycle the robot to boot the new MCU firmware.")
         return {"ok": True, "version": version}
     finally:
         import shutil

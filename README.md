@@ -1,6 +1,6 @@
 # Unitree Firmware Tools
 
-![version](https://img.shields.io/badge/version-2.1.26-blue)
+![version](https://img.shields.io/badge/version-2.1.27-blue)
 ![Go2](https://img.shields.io/badge/Go2-1.1.1--1.1.15-brightgreen)
 ![G1](https://img.shields.io/badge/G1-1.4.0--1.5.6-brightgreen)
 ![R1](https://img.shields.io/badge/R1-1.4.2-brightgreen)
@@ -57,7 +57,7 @@ If nothing matches, it refuses rather than guesses.
   (the app shows it online/offline); *Allow Unitree OTA updates* runs or stops Unitree's update
   agent. Both start off after a flash.
 - **Services & Console** — start/stop any Unitree service, and a root shell in the browser.
-- **Main MCU update** (Go2 1.1.1+) — flash the motor / power-controller firmware.
+- **Sensor MCU flash** (Go2 1.1.1+) — flash the sensor MCU firmware.
 - **Offline install** — `./start.sh --cli --package <dir|zip>`.
 
 ## Run

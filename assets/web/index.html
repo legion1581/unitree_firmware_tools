@@ -96,6 +96,9 @@
   .info .bubble::after{content:"";position:absolute;top:100%;left:15px;
     border:6px solid transparent;border-top-color:var(--line)}
   .info:hover .bubble{display:block}
+  .info.down .bubble{bottom:auto;top:calc(100% + 9px)}
+  .info.down .bubble::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:var(--line)}
+  .info .bubble.wide{width:440px}
   @media (max-width:600px){dl.kv#kv-robot{grid-template-columns:130px 1fr}}
   dl.kv dt,dl.kv dd{padding:7px 0;border-bottom:1px solid var(--line);margin:0}
   dl.kv dt{color:var(--muted)}
@@ -410,29 +413,24 @@
 <!-- BACKUP -->
 <section id="tab-backup">
   <div class="panel" id="bkPanel">
-    <div class="hd"><h3>Partition backups</h3><span class="sub">images kept on p8 · download them to your computer</span></div>
+    <div class="hd"><h3>Partition backups<span class="info down">ⓘ<span class="bubble wide">The images are built once on
+      the robot's <span class="mono">p8</span>, then downloaded from here — source partitions are only ever read, never
+      written. The store contains the loader and p1–p6, plus <span class="mono">p7_rootfs</span>; <b>p8 itself is not
+      backed up.</b> <span class="mono">uni</span> holds this robot's identity, so keep it safe. The p7 image uses
+      <span class="mono">e2image</span>+gzip (used blocks only), and <b>p7 needs a reboot</b> because it is the running
+      root.</span></span></h3><span class="sub">images kept on p8 · download them to your computer</span></div>
     <div class="bd" id="bkBody"><p class="note">loading…</p></div>
   </div>
-  <details class="help">
-    <summary>How partition backups work</summary>
-    <p class="note" style="margin-top:8px">The images are built once on the robot's <span class="mono">p8</span>, then downloaded
-    from here — source partitions are only ever read, never written. The store contains the loader and p1–p6, plus
-    <span class="mono">p7_rootfs</span>; <b>p8 itself is not backed up.</b> <span class="mono">uni</span> holds this robot's
-    identity, so keep it safe. The p7 image uses <span class="mono">e2image</span>+gzip (used blocks only), and
-    <b>p7 needs a reboot</b> because it is the running root.</p>
-  </details>
 
   <div class="panel" id="flashPanel" style="margin-top:18px">
-    <div class="hd"><h3>Flash rootfs (p7)</h3><span class="sub">write a rootfs image to the robot</span></div>
+    <div class="hd"><h3>Flash rootfs (p7)<span class="info down" id="flashInfo">ⓘ<span class="bubble wide" id="flashTip"></span></span></h3><span class="sub">write a rootfs image to the robot</span></div>
     <div class="bd" id="flashBody"><p class="note">loading…</p></div>
   </div>
-  <div id="flashHelp"></div>
 
   <div class="panel" id="mcuPanel" style="margin-top:18px;display:none">
-    <div class="hd"><h3>Main MCU update</h3></div>
+    <div class="hd"><h3>Sensor MCU flash<span class="info down" id="mcuInfo">ⓘ<span class="bubble wide" id="mcuTip"></span></span></h3></div>
     <div class="bd" id="mcuBody"><p class="note">loading…</p></div>
   </div>
-  <div id="mcuHelp"></div>
 
   <details class="panel" id="p8Danger" style="margin-top:18px;border-color:var(--bad)">
     <summary style="cursor:pointer;padding:14px 16px"><span class="bad"><b>Danger zone</b></span></summary>
@@ -1321,7 +1319,7 @@ async function loadFlash(){
   try{ d = await api("/api/flash"); }catch(e){ if(!(e instanceof AuthError)) $("flashBody").innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
   FLASH = d;
   const t = d.target, armed = d.armed;
-  if(!t.found){ $("flashBody").innerHTML = `<p class="note">No <span class="mono">rootfs</span> partition — flashing is Go2-only.</p>`; $("flashHelp").textContent=""; return; }
+  if(!t.found){ $("flashBody").innerHTML = `<p class="note">No <span class="mono">rootfs</span> partition — flashing is Go2-only.</p>`; $("flashInfo").style.display="none"; return; }
   let h = "";
   if(armed.armed){
     h += `<p class="${armed.mode==="real"?"bad":"warn"}" style="margin-top:0"><b>Armed:</b> the next reboot will <b>${esc(armed.mode)}</b>-flash ${esc(t.dev)}. `+
@@ -1331,10 +1329,11 @@ async function loadFlash(){
        `<input type="file" id="flashFile" accept=".gz,.img">`+
        `<span class="note" id="flashMsg"></span>`+
        `<label class="note" title="power the robot off when the flash finishes, so it settles to the ground and stays down instead of rebooting back into motion" style="margin-left:auto;display:flex;align-items:center;gap:6px"><input type="checkbox" id="flashPoff" checked> power off when done</label>`+
-       `<button class="primary" onclick="flashGo(false)">Flash</button></div>`+
+       `<button class="primary" onclick="flashGo(false)">Flash rootfs</button></div>`+
        `<div style="height:6px;background:var(--sunken);border-radius:4px;margin:10px 0;display:none" id="flashBar"><div style="height:100%;width:0;background:var(--accent);border-radius:4px;transition:width .3s" id="flashBarIn"></div></div>`;
   $("flashBody").innerHTML = h;
-  $("flashHelp").innerHTML = `<details class="help"><summary>How flashing works</summary><p class="note" style="margin-top:8px">Pick a rootfs <span class="mono">.img.gz</span> from your computer and flash it to <span class="mono">${esc(t.dev)}</span>. It's uploaded to the robot, then written during a reboot, and the robot boots into it (~3 min). <b>Back up first</b> — a failed write needs USB (maskrom) recovery.</p></details>`;
+  $("flashInfo").style.display = "";
+  $("flashTip").innerHTML = `Pick a rootfs <span class="mono">.img.gz</span> from your computer and flash it to <span class="mono">${esc(t.dev)}</span>. It's uploaded to the robot, then written during a reboot, and the robot boots into it (~3 min). <b>Back up first</b> — a failed write needs USB (maskrom) recovery.`;
 }
 function setFlashBar(p){ const b=$("flashBar"); if(b){ b.style.display="block"; $("flashBarIn").style.width=p+"%"; } }
 function flashUploadFile(f){
@@ -1354,7 +1353,7 @@ async function flashGo(dry){
   const po = postureOpts();
   if(dry){
     if(!(await uiConfirm(po.text+`\n\nDry run: "${f.name}" is uploaded and decompressed in the reboot handler, nothing is written to p7, then the robot reboots.`, {ok:"Dry run", title:"Flash dry run", check:po.check}))) return;
-  } else if(!(await uiConfirm(po.text+`\n\nFlash "${f.name}" to p7 (rootfs)? It overwrites the running system${poff?", then powers the robot OFF and it stays off; turn it back on when the status LED stops blinking":" and reboots into the new image"}. Make sure you have a backup — a failed write needs USB (maskrom) recovery.`, {danger:true, ok:"Flash", title:"Flash p7", check:po.check}))) return;
+  } else if(!(await uiConfirm(po.text+`\n\nFlash "${f.name}" to p7 (rootfs)? It overwrites the running system${poff?", then powers the robot OFF and it stays off; turn it back on when the status LED stops blinking":" and reboots into the new image"}. Make sure you have a backup — a failed write needs USB (maskrom) recovery.`, {danger:true, ok:"Flash rootfs", title:"Flash rootfs (p7)", check:po.check}))) return;
   try{
     setFlashBar(0);
     const up = await flashUploadFile(f);
@@ -1424,16 +1423,16 @@ function startFlashCountdown(total, dry, poweroff){
   }, 4000);
 }
 
-/* ---- main MCU update (motor / power-controller firmware) ---- */
+/* ---- sensor MCU flash (Go2 sensor / housekeeping MCU firmware) ---- */
 async function loadMcu(refresh){
   let d;
   try{ d = await api("/api/mcu" + (refresh?"?refresh=1":"")); }catch(e){ if(!(e instanceof AuthError)) $("mcuBody").innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
-  if(!d.is_go2){ $("mcuPanel").style.display="none"; $("mcuHelp").textContent=""; return; }
+  if(!d.is_go2){ $("mcuPanel").style.display="none"; return; }
   $("mcuPanel").style.display="";
   const vers = d.versions||[], dev = esc(d.device||"");
   if(!vers.length){
     $("mcuBody").innerHTML = `<p class="warn" style="margin-top:0">No MCU firmware in the catalog yet — upload <span class="mono">main_mcu_&lt;ver&gt;.zip</span> + <span class="mono">index.json</span> to the Yandex folder.</p>`;
-    $("mcuHelp").innerHTML=""; return;
+    $("mcuTip").textContent = "No MCU firmware in the catalog yet."; return;
   }
   const noDev = !d.device_present, noFolder = !d.folder_ok;
   const inst = d.installed||"";
@@ -1449,21 +1448,21 @@ async function loadMcu(refresh){
     `<select id="mcuVer" style="min-width:300px">${opts}</select>`+
     `<a href="#" class="note" title="re-list the versions in the Yandex folder" onclick="loadMcu(true);return false">↻ refresh</a>`+
     `<span class="note" id="mcuMsg"></span>`+
-    `<button class="primary" style="margin-left:auto" id="mcuBtn" ${(noDev||noFolder||busy)?"disabled":""} onclick="mcuGo()">Update MCU</button></div>`;
+    `<button class="primary" style="margin-left:auto" id="mcuBtn" ${(noDev||noFolder||busy)?"disabled":""} onclick="mcuGo()">Flash MCU</button></div>`;
   if(noDev) h += `<p class="bad" style="margin-top:10px">MCU serial device <span class="mono">${dev}</span> is not present — flashing isn't possible from here.</p>`;
   if(noFolder) h += `<p class="warn" style="margin-top:10px">No Yandex folder link set yet — add it to <span class="mono">assets/manifests/Go2.main_mcu.json</span> so the chosen version can download.</p>`;
   $("mcuBody").innerHTML = h;
-  $("mcuHelp").innerHTML = `<details class="help"><summary>How the MCU update works</summary><p class="note" style="margin-top:8px">`+
-    `Flashes the motor / power controller (<span class="mono">${dev}</span>) with Unitree's McuBoot. Go2 firmware 1.1.1+. `+
+  $("mcuTip").innerHTML =
+    `Flashes the sensor MCU (<span class="mono">${dev}</span>) with Unitree's McuBoot. Go2 firmware 1.1.1+. `+
     `Keep the robot still and powered, then power-cycle it. The installed version is the one the firmware package records; the MCU can't report its own. `+
-    `<span style="opacity:.7">(catalog: ${d.source==="yandex"?"Yandex folder":"built-in, index.json not in the folder yet"})</span></p></details>`;
+    `<span style="opacity:.7">(catalog: ${d.source==="yandex"?"Yandex folder":"built-in, index.json not in the folder yet"})</span>`;
 }
 async function mcuGo(){
   if(busy) return;
   const sel = $("mcuVer"); const version = sel ? sel.value : "";
   if(!version) return;
   const label = sel.options[sel.selectedIndex].text;
-  if(!(await uiConfirm(`Flash the main MCU to ${label}?\n\nThis writes firmware to the motor/power controller over the robot's internal bus. The motion services stop during the flash — keep the robot still and powered, and power-cycle it afterwards. A failed MCU flash can need recovery.`, {danger:true, ok:"Flash MCU", title:"Main MCU update"}))) return;
+  if(!(await uiConfirm(`Flash the sensor MCU to ${label}?\n\nThis writes firmware to the sensor MCU over the robot's internal bus. The motion services stop during the flash — keep the robot still and powered, and power-cycle it afterwards. A failed MCU flash can need recovery.`, {danger:true, ok:"Flash MCU", title:"Sensor MCU flash"}))) return;
   try{
     const r = await api("/api/mcu","POST",{action:"update", version, confirm:true});
     if(r.job) mcuWatch(r.job);

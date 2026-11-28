@@ -621,7 +621,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"error": "bad action (expected build|rebuild|backup_one|backup_p7|wipe_p8)"}, 400)
 
     def _mcu_action(self, body):
-        """Flash the main MCU to the chosen firmware version (background job)."""
+        """Flash the sensor MCU to the chosen firmware version (background job)."""
         if body.get("action") != "update":
             return self._json({"error": "bad action (expected update)"}, 400)
         if not body.get("confirm"):
@@ -631,7 +631,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "missing version"}, 400)
         info = self.robot.info()
         rid = {"platform": info.platform, "sn": info.sn, "firmware": info.firmware}
-        job = start_job(f"Main MCU update {version}",
+        job = start_job(f"Sensor MCU flash {version}",
                         lambda job: mcu_update.update(version, job.log, robot_info=rid))
         if not job:
             return self._json({"error": "another operation is already running"}, 409)
@@ -831,9 +831,9 @@ class Handler(BaseHTTPRequestHandler):
             out["secdev"] = {"on": None, "verdict": f"status error: {e}", "checks": []}
         cur = _JOBS.get(_CURRENT["id"])
         # Backup and MCU operations have their own pollers on the Backup tab.
-        if cur and not cur.done and not cur.name.startswith(("Build", "Re-image", "Wipe p8", "Main MCU")):
+        if cur and not cur.done and not cur.name.startswith(("Build", "Re-image", "Wipe p8", "Sensor MCU")):
             out["job"] = cur.id
-        out["backup_building"] = bool(cur and not cur.done and cur.name.startswith(("Build", "Re-image", "Main MCU")))
+        out["backup_building"] = bool(cur and not cur.done and cur.name.startswith(("Build", "Re-image", "Sensor MCU")))
         return out
 
     # --- secondary development on/off (background job) ---
