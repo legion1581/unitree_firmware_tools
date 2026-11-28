@@ -524,13 +524,16 @@ def disarm(log=None):
 
 
 def arm(mode="dry", image_name=STAGE_IMG, log=None, debug=False, require_rootfs=True,
-        final_action="reboot"):
+        final_action="reboot", mcu=False):
     """Build the shutdown-pivot ramfs so the NEXT reboot runs the handler.
     mode: "dry" (decompress + measure, no write), "real" (write p7 from the
     staged image), "backup" (image p7 with pigz into the p8 backup store — no
     network). debug=True (backup only) also brings a NIC + shell up in the pivot
     and holds it there, for live debugging. Does NOT reboot; the caller triggers
-    it. Returns the plan dict."""
+    it. mcu=True (Go2 only — the caller checks the platform; G1/R1 MCUs use a
+    different frame) adds the status-LED blink and the battery power-off through
+    the MCU; without it the pivot touches no MCU and "poweroff" is a SoC halt.
+    Returns the plan dict."""
     if mode not in ("dry", "real", "backup"):
         raise ValueError("mode must be dry|real|backup")
     tgt = target()
@@ -569,7 +572,7 @@ def arm(mode="dry", image_name=STAGE_IMG, log=None, debug=False, require_rootfs=
     # head status LED through the MCU while the pivot works: blinking purple for a
     # rootfs flash (and its dry run), cyan for a p7 backup
     try:
-        if os.path.exists(mcu_cmd.DEV):
+        if mcu and os.path.exists(mcu_cmd.DEV):
             mcu_cmd.write_led(os.path.join(RAMFS, "led"), "cyan" if mode == "backup" else "purple")
     except Exception as e:                     # cosmetic: never block on it
         if log:
@@ -578,7 +581,10 @@ def arm(mode="dry", image_name=STAGE_IMG, log=None, debug=False, require_rootfs=
     # For a real power-off the pivot sends the BMS-off command through the MCU,
     # so detect the battery type now (Python is still here) and leave its frames.
     bms_kind = None
-    if final_action == "poweroff":
+    if final_action == "poweroff" and not mcu:
+        if log:
+            log("no MCU control on this platform — poweroff halts the SoC only")
+    elif final_action == "poweroff":
         try:
             bms_kind = mcu_cmd.detect()
             if bms_kind:

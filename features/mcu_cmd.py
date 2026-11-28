@@ -1,6 +1,7 @@
 """
 mcu_cmd.py — Go2 SoC -> MCU commands: switch the robot off at the battery, and
-drive the status RGB LED. Both ride the same 84-byte command frame on
+drive the status RGB LED. GO2 ONLY: G1 and R1 MCUs use different frames, so
+callers must check the platform first (flash.arm(..., mcu=True) only on a Go2). Both ride the same 84-byte command frame on
 /dev/GBUNICH7 that basic_service normally sends.
 
 Status LED (MCU 0x08006384, verified on a Go2 by eye): command byte 3 = mode,

@@ -610,7 +610,8 @@ class Handler(BaseHTTPRequestHandler):
             final = "poweroff" if poweroff else "reboot"
             try:
                 plan = flash.arm(mode="backup", log=lines.append,
-                                 debug=bool(body.get("debug")), final_action=final)
+                                 debug=bool(body.get("debug")), final_action=final,
+                                 mcu=self.robot.platform == "Go2")
             except (ValueError, IOError) as e:
                 return self._json({"error": str(e)}, 400)
             _after_reply(lambda: subprocess.run(["systemctl", final]), delay=1.5)
@@ -715,7 +716,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 plan = flash.arm(mode=mode, image_name=body.get("image", flash.STAGE_IMG),
                                  log=lines.append, require_rootfs=not bool(body.get("force")),
-                                 final_action=final)
+                                 final_action=final, mcu=self.robot.platform == "Go2")
             except (ValueError, IOError) as e:
                 return self._json({"error": str(e)}, 400)
             # trigger the shutdown transition just after this reply; the pivot runs
