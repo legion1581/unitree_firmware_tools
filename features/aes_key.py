@@ -47,14 +47,29 @@ def normalize(text):
     return s
 
 
+PENDING_SECS = 240        # btgatt-server makes the key ~1 min after boot on a fresh flash
+
+
+def _uptime():
+    try:
+        with open("/proc/uptime") as f:
+            return float(f.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def read(root="/"):
-    """{path, present, hex, error} for the key file."""
+    """{path, present, pending, hex, error} for the key file. pending = no file
+    yet but the robot only just booted: btgatt-server generates it shortly after
+    boot on a fresh flash, so it is not (yet) a firmware without a key."""
     p = _path(root)
-    out = {"path": "/" + REL_PATH, "present": False, "hex": None, "error": None}
+    out = {"path": "/" + REL_PATH, "present": False, "pending": False, "hex": None, "error": None}
     try:
         with open(p, "rb") as f:
             data = f.read(KEY_LEN + 1)
     except FileNotFoundError:
+        up = _uptime()
+        out["pending"] = bool(root in ("", "/") and up is not None and up < PENDING_SECS)
         return out
     except OSError as e:
         out["error"] = f"cannot read: {e.strerror or e}"
@@ -73,6 +88,9 @@ def write(text, root="/", log=print):
     p = _path(root)
     d = os.path.dirname(p)
     cur = read(root)
+    if not cur["present"] and cur["pending"]:
+        raise ValueError("the robot hasn't generated its pairing key yet (it does that within a "
+                         "minute or two of booting after a flash); try again shortly")
     if not cur["present"]:
         raise ValueError(f"this firmware has no AES key file (/{REL_PATH}); "
                          "its app pairing does not use one, so nothing was written")

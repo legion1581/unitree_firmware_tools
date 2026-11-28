@@ -815,6 +815,7 @@ async function flipToggle(name, on){
 // Editable AES-key row for the Overview → Robot panel.
 function aesRowHtml(k){
   // no key file = firmware whose pairing doesn't use one (e.g. Go2 1.1.11): no actions
+  if(k && k.pending) return `<dt>AES key</dt><dd style="color:var(--muted)">not generated yet (the robot makes it ~1 min after boot) — refresh shortly</dd>`;
   if(!k || !k.present) return `<dt>AES key</dt><dd style="color:var(--muted)">not found</dd>`;
   let txt = k.hex, cls = "";
   if(k.error){ txt = (k.hex ? k.hex+" — " : "")+k.error; cls = "bad"; }
