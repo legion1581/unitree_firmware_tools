@@ -87,10 +87,15 @@
 
   dl.kv{display:grid;grid-template-columns:130px 1fr;margin:0;row-gap:0}
   dl.kv#kv-robot{grid-template-columns:200px 1fr}
-  .info{color:var(--muted);cursor:help;margin-left:6px;font-size:12px;user-select:none}
+  .info{position:relative;color:var(--muted);cursor:help;margin-left:6px;font-size:12px;user-select:none}
   .info:hover{color:var(--ink)}
-  .note.tip{display:none;margin-top:4px;white-space:normal}
-  .note.tip.open{display:block}
+  .info .bubble{display:none;position:absolute;left:-14px;bottom:calc(100% + 9px);
+    width:300px;max-width:80vw;padding:9px 12px;background:var(--sunken);color:var(--ink);
+    border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);
+    font:13px/1.45 var(--sans);white-space:normal;text-align:left;z-index:60;pointer-events:none}
+  .info .bubble::after{content:"";position:absolute;top:100%;left:15px;
+    border:6px solid transparent;border-top-color:var(--line)}
+  .info:hover .bubble{display:block}
   @media (max-width:600px){dl.kv#kv-robot{grid-template-columns:130px 1fr}}
   dl.kv dt,dl.kv dd{padding:7px 0;border-bottom:1px solid var(--line);margin:0}
   dl.kv dt{color:var(--muted)}
@@ -424,7 +429,7 @@
   <div id="flashHelp"></div>
 
   <div class="panel" id="mcuPanel" style="margin-top:18px;display:none">
-    <div class="hd"><h3>Main MCU update</h3><span class="sub">Go2 1.1.1+</span></div>
+    <div class="hd"><h3>Main MCU update</h3></div>
     <div class="bd" id="mcuBody"><p class="note">loading…</p></div>
   </div>
   <div id="mcuHelp"></div>
@@ -712,8 +717,8 @@ function secureBootText(sb, magic){
   return magic ? `unknown (loader header "${magic}")` : "unknown (loader header unreadable)";
 }
 // Header Wi-Fi / internet chips. Text stays short; details go in the tooltip.
-// The label says which radio it is (STA = client link, AP = the robot's hotspot); the Go2
-// can run both, so the other one is listed in the tooltip. Click either chip to re-check.
+// The label says which connection it is (STA = joined network, AP = the robot's hotspot);
+// only the one in use is shown. Click either chip to re-check.
 let netRetry = null, netWatchUntil = 0;
 function renderNet(n){
   n = n || {};
@@ -729,12 +734,11 @@ function renderNet(n){
     wtip = "STA (Wi-Fi client) mode, not connected"+(w.ssid?` (configured: ${w.ssid})`:"");
   } else if(w.state==="ap"){
     wt = "AP "+(w.ssid||"")+(w.clients!=null?" · "+w.clients:""); wc = "ok";
-    wtip = apTip(w)+" — no STA link";
+    wtip = apTip(w);
   } else if(w.state==="ap_down"){
     wt = "AP down"; wc = "bad";
     wtip = `AP mode is set${w.ssid?" ("+w.ssid+")":""} but hostapd isn't running on ${w.iface||"the AP interface"}`;
   }
-  if(w.ap) wtip += "\nAlso up: "+apTip(w.ap);
   $("c-wifi").textContent = wt; $("c-wifi-dot").className = "dot "+wc;
   $("c-wifi-box").title = wtip+"\nClick to re-check.";
 
@@ -793,12 +797,11 @@ function toggleRowsHtml(t){
     const st = t[name], d = TOGGLES[name];
     if(!st || !st.available) return "";
     const on = !!st.on;
-    // the explanation is on the ⓘ: hover on a desktop, tap to unfold it on a phone
-    return `<dt>${d.label}<span class="info" title="${esc(d.note)}" `+
-      `onclick="this.parentNode.nextElementSibling.querySelector('.tip').classList.toggle('open')">ⓘ</span></dt>`+
+    // the explanation pops up in a bubble when you hover the ⓘ
+    return `<dt>${d.label}<span class="info">ⓘ<span class="bubble">${esc(d.note)}</span></span></dt>`+
       `<dd style="font-family:var(--sans)"><span style="display:flex;align-items:center;gap:10px">`+
       `<button class="sw sm${on?" on":""}" onclick="flipToggle('${name}',${!on})" aria-label="${d.label}"></button>`+
-      `<span>${on ? d.on : d.off}</span></span><div class="note tip">${esc(d.note)}</div></dd>`;
+      `<span>${on ? d.on : d.off}</span></span></dd>`;
   }).join("");
 }
 async function flipToggle(name, on){
@@ -1437,12 +1440,13 @@ async function loadMcu(refresh){
   const opts = vers.map(v=>{
     const isInst = inst && v.version===inst;
     const sel = v.default || isInst ? " selected" : "";
-    return `<option value="${esc(v.version)}"${sel}>${esc(v.version)}${isInst?" (installed)":""}</option>`;
+    // label carries the firmware range, e.g. "APP_20240311 — Go2 1.1.1+"
+    return `<option value="${esc(v.version)}"${sel}>${esc(v.label||v.version)}${isInst?" (installed)":""}</option>`;
   }).join("");
   let h = "";
   h += `<div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">`+
     `<label class="note" for="mcuVer">Version</label>`+
-    `<select id="mcuVer" style="min-width:230px">${opts}</select>`+
+    `<select id="mcuVer" style="min-width:300px">${opts}</select>`+
     `<a href="#" class="note" title="re-list the versions in the Yandex folder" onclick="loadMcu(true);return false">↻ refresh</a>`+
     `<span class="note" id="mcuMsg"></span>`+
     `<button class="primary" style="margin-left:auto" id="mcuBtn" ${(noDev||noFolder||busy)?"disabled":""} onclick="mcuGo()">Update MCU</button></div>`;
@@ -1581,22 +1585,29 @@ function netModeUI(){
 async function loadNetwork(){
   try{
     const s = await api("/api/network");
-    $("net-mode").textContent = s.available ? ("mode: "+s.mode) : "network_manager scripts not found";
-    // mark which radio is actually live (the Go2 can run the STA link and the AP together)
-    const w = s.live || {}, apLive = w.state==="ap" ? w : w.ap;
-    const staOn = w.state==="connected";
-    const staTxt = (staOn ? w.ssid : s.sta_ssid) || "-";
-    const staSt = staOn ? "connected"+(w.signal_dbm!=null?", "+w.signal_dbm+" dBm":"")
-                : s.mode==="STA" ? "not connected" : (s.sta_ssid ? "off" : "");
-    const apTxt = (apLive ? apLive.ssid : s.ap_ssid) || "-";
-    const apSt = apLive ? "running"+(apLive.clients!=null?", "+apLive.clients+" client(s)":"")
-               : (s.ap_ssid ? "off" : "");
+    // only the connection that's in use: STA shows the joined network, AP shows the hotspot
+    const w = s.live || {};
+    const isAp = w.state==="ap" || w.state==="ap_down" ||
+                 (!["connected","disconnected"].includes(w.state) && s.mode==="AP");
+    const mode = isAp ? "AP" : (["connected","disconnected"].includes(w.state) ? "STA" : s.mode);
+    let ssid, cls = "";
+    if(w.state==="connected"){
+      ssid = w.ssid+"  ·  connected"+(w.signal_dbm!=null?", "+w.signal_dbm+" dBm":""); cls = "ok";
+    } else if(w.state==="disconnected"){
+      ssid = (w.ssid||s.sta_ssid||"-")+"  ·  not connected"; cls = "bad";
+    } else if(w.state==="ap"){
+      ssid = w.ssid+"  ·  running"+(w.clients!=null?", "+w.clients+" client(s)":""); cls = "ok";
+    } else if(w.state==="ap_down"){
+      ssid = (w.ssid||s.ap_ssid||"-")+"  ·  hostapd not running"; cls = "bad";
+    } else {
+      ssid = (isAp ? s.ap_ssid : s.sta_ssid) || "-";
+    }
+    $("net-mode").textContent = s.available ? ("mode: "+mode) : "network_manager scripts not found";
     $("net-kv").innerHTML = kv([
-      ["Mode", s.mode],
-      ["Interface", s.iface+(s.up?" · up":" · down")],
-      ["IP", s.ip||"-"],
-      ["STA SSID", staTxt+(staSt?"  ·  "+staSt:""), staOn ? "ok" : ""],
-      ["AP SSID", apTxt+(apSt?"  ·  "+apSt:""), apLive ? "ok" : ""],
+      ["Mode", mode],
+      ["Interface", w.iface ? w.iface : s.iface+(s.up?" · up":" · down")],
+      ["IP", w.ip || s.ip || "-"],
+      ["SSID", ssid, cls],
     ]);
     $("net-apply").disabled = !s.available;
   }catch(e){ if(!(e instanceof AuthError)) err(e.message); }
