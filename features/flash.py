@@ -381,7 +381,6 @@ def _shutdown_script(mode, target_dev, stage_dev, image, cores=4, use_pigz=False
     # /bmsoff (one 84-byte frame per write, ~4 ms apart, like basic_service)
     bms_block = """# switch the battery off through the MCU (BMS off); power drops within ~2 s
 if [ -d /bmsoff ] && [ -e /dev/GBUNICH7 ]; then
-  log "battery off through the MCU"
   $BB stty -F /dev/GBUNICH7 3000000 raw -echo -hupcl 2>/dev/null
   exec 3>/dev/GBUNICH7
   n=0
@@ -390,9 +389,12 @@ if [ -d /bmsoff ] && [ -e /dev/GBUNICH7 ]; then
     n=$(($n + 1))
   done
   exec 3>&-
-  log "battery still on after the BMS-off frames; plain poweroff"
+  # still powered: record that on p8 (remount just for the log), then plain poweroff
+  $BB mount -t ext4 {stage_dev} /stage 2>/dev/null && LOG=/stage/flash.log
+  log "battery still on after the BMS-off frames; plain poweroff (SoC halt only)"
+  $BB umount /stage 2>/dev/null; $BB sync
 fi
-""" if poff else ""
+""".replace("{stage_dev}", stage_dev) if poff else ""
     return f"""#!/bin/busybox sh
 # flash/backup handler: runs as PID1 in the shutdown ramfs (real root unmounted).
 BB=/bin/busybox
@@ -481,6 +483,7 @@ esac
 $BB sync
 if [ "{dbg}" = "1" ]; then log "debug: holding in pivot {grace}s (nc :2323 up); 'reboot -f' to leave early"; $BB sleep {grace}; fi
 log "=== handler done; {fin_word} ==="
+[ -d /bmsoff ] && log "switching the battery off through the MCU ($($BB ls /bmsoff | $BB wc -l) BMS frame(s)); no line after this = power cut"
 $BB umount /stage 2>/dev/null
 $BB sync
 {bms_block}$BB {fin_cmd} -f 2>/dev/null
