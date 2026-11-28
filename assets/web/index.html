@@ -418,7 +418,8 @@
       written. The store contains the loader and p1–p6, plus <span class="mono">p7_rootfs</span>; <b>p8 itself is not
       backed up.</b> <span class="mono">uni</span> holds this robot's identity, so keep it safe. The p7 image uses
       <span class="mono">e2image</span>+gzip (used blocks only), and <b>p7 needs a reboot</b> because it is the running
-      root.</span></span></h3><span class="sub">images kept on p8 · download them to your computer</span></div>
+      root. Each partition has a ↻ to re-image it; p7's ↻ images it during a reboot (~3 min), then switches the robot off
+      at the battery — turn it back on and the new image appears here.</span></span></h3><span class="sub">images kept on p8 · download them to your computer</span></div>
     <div class="bd" id="bkBody"><p class="note">loading…</p></div>
   </div>
 
@@ -1211,9 +1212,6 @@ async function loadBackup(){
   if(p7.armed && p7.armed.armed && p7.armed.mode==="backup"){
     h += `<p class="warn" style="margin-top:14px"><b>Armed:</b> the next reboot will image p7 into the store. `+
          `<button class="danger" onclick="flashDisarm()">Disarm</button></p>`;
-  } else {
-    h += `<p class="note" style="margin-top:14px">Each partition has a ↻ re-image button. `+
-         `p7 (rootfs) is the running root, so its ↻ images it during a reboot (~3 min) and then switches the robot off at the battery; turn it back on and the image appears here to download.</p>`;
   }
   h += `<div class="note" id="bkP7Msg" style="margin-top:8px"></div>`;
   $("bkBody").innerHTML = h;
@@ -1273,7 +1271,10 @@ let p7Tick=null, p7Ping=null;
 async function backupP7(){
   const est = (BK && BK.p7 && BK.p7.est_secs) || 240;
   const po = postureOpts();
-  if(!(await uiConfirm(po.text+"\n\nBack up p7 (rootfs)? The robot reboots and is offline for about "+fmtMMSS(est)+" while it images itself, then switches off at the battery. Turn it back on with the battery's power button; the image then appears here to download.", {ok:"Back up", title:"Back up p7", check:po.check}))) return;
+  // re-imaging replaces the existing p7 backup: say so (size + date) before the user confirms
+  const old = BK && BK.p7 && BK.p7.present ? BK.p7 : null;
+  const replace = old ? `\n\n⚠️ This replaces the existing p7 backup (${fmtBytes(old.bytes)}, made ${new Date(old.mtime*1000).toLocaleString()}). Download it first if you want to keep it.` : "";
+  if(!(await uiConfirm(po.text+"\n\nBack up p7 (rootfs)? The robot reboots and is offline for about "+fmtMMSS(est)+" while it images itself, then switches off at the battery. Turn it back on with the battery's power button; the image then appears here to download."+replace, {ok: old ? "Back up & replace" : "Back up", title:"Back up p7", check:po.check}))) return;
   try{
     const r = await api("/api/backup","POST",{action:"backup_p7",confirm:true,posture_ok:true});
     if(r.error){ uiAlert(r.error); return; }
