@@ -87,6 +87,10 @@
 
   dl.kv{display:grid;grid-template-columns:130px 1fr;margin:0;row-gap:0}
   dl.kv#kv-robot{grid-template-columns:200px 1fr}
+  .info{color:var(--muted);cursor:help;margin-left:6px;font-size:12px;user-select:none}
+  .info:hover{color:var(--ink)}
+  .note.tip{display:none;margin-top:4px;white-space:normal}
+  .note.tip.open{display:block}
   @media (max-width:600px){dl.kv#kv-robot{grid-template-columns:130px 1fr}}
   dl.kv dt,dl.kv dd{padding:7px 0;border-bottom:1px solid var(--line);margin:0}
   dl.kv dt{color:var(--muted)}
@@ -263,8 +267,8 @@
       <span><svg class="i"><use href="#i-robot"/></svg><b id="c-model" style="font-weight:500">…</b></span>
       <span class="hide-sm"><svg class="i"><use href="#i-chip"/></svg><span id="c-fw" style="padding:0;border:0;background:none">…</span></span>
       <span><i class="dot" id="c-sd-dot"></i><span id="c-sd" style="padding:0;border:0;background:none">sec dev</span></span>
-      <span id="c-wifi-box" title="Wi-Fi"><svg class="i"><use href="#i-wifi"/></svg><i class="dot" id="c-wifi-dot"></i><span id="c-wifi" class="hide-sm" style="padding:0;border:0;background:none">…</span></span>
-      <span id="c-net-box" title="Internet"><svg class="i"><use href="#i-globe"/></svg><i class="dot" id="c-net-dot"></i><span id="c-net" class="hide-sm" style="padding:0;border:0;background:none">…</span></span>
+      <span id="c-wifi-box" title="Wi-Fi" onclick="netCheck()" style="cursor:pointer"><svg class="i"><use href="#i-wifi"/></svg><i class="dot" id="c-wifi-dot"></i><span id="c-wifi" class="hide-sm" style="padding:0;border:0;background:none">…</span></span>
+      <span id="c-net-box" title="Internet" onclick="netCheck()" style="cursor:pointer"><svg class="i"><use href="#i-globe"/></svg><i class="dot" id="c-net-dot"></i><span id="c-net" class="hide-sm" style="padding:0;border:0;background:none">…</span></span>
     </div>
     <button class="iconbtn" id="refreshAllBtn" onclick="refreshAll()" title="refresh everything on this page"><svg class="i"><use href="#i-refresh"/></svg></button>
     <button class="iconbtn" onclick="cycleTheme()" title="theme"><svg class="i"><use class="theme-ic" href="#i-auto"/></svg></button>
@@ -708,38 +712,63 @@ function secureBootText(sb, magic){
   return magic ? `unknown (loader header "${magic}")` : "unknown (loader header unreadable)";
 }
 // Header Wi-Fi / internet chips. Text stays short; details go in the tooltip.
+// The label says which radio it is (STA = client link, AP = the robot's hotspot); the Go2
+// can run both, so the other one is listed in the tooltip. Click either chip to re-check.
+let netRetry = null, netWatchUntil = 0;
 function renderNet(n){
   n = n || {};
   const w = n.wifi || {}, i = n.internet || {};
+  const apTip = a => `AP ${a.ssid||"?"} on ${a.iface||"?"}`+(a.ip?`, ${a.ip}`:"")+(a.clients!=null?`, ${a.clients} client(s)`:"");
   let wt = "off", wc = "", wtip = "Wi-Fi off (mode "+(w.mode||"UNSET")+")";
   if(w.state==="connected"){
-    wt = (w.ssid||"connected") + (w.signal_dbm!=null ? " "+w.signal_dbm+" dBm" : "");
+    wt = "STA "+(w.ssid||"connected");     // signal: dot colour + tooltip, keeps the header narrow
     wc = w.signal_dbm!=null && w.signal_dbm < -75 ? "warn" : "ok";
-    wtip = `Wi-Fi client on ${w.iface}: ${w.ssid||"?"}`+(w.signal_dbm!=null?`, ${w.signal_dbm} dBm`:"")+(w.ip?`, ${w.ip}`:"");
+    wtip = `STA (Wi-Fi client) on ${w.iface}: ${w.ssid||"?"}`+(w.signal_dbm!=null?`, ${w.signal_dbm} dBm`:"")+(w.ip?`, ${w.ip}`:"");
   } else if(w.state==="disconnected"){
-    wt = "not connected"; wc = "bad";
-    wtip = "Wi-Fi client mode, not connected"+(w.ssid?` (configured: ${w.ssid})`:"");
+    wt = "STA not connected"; wc = "bad";
+    wtip = "STA (Wi-Fi client) mode, not connected"+(w.ssid?` (configured: ${w.ssid})`:"");
   } else if(w.state==="ap"){
     wt = "AP "+(w.ssid||"")+(w.clients!=null?" · "+w.clients:""); wc = "ok";
-    wtip = `Access point on ${w.iface}: ${w.ssid||"?"}`+(w.ip?`, ${w.ip}`:"")+(w.clients!=null?`, ${w.clients} client(s)`:"");
+    wtip = apTip(w)+" — no STA link";
   } else if(w.state==="ap_down"){
     wt = "AP down"; wc = "bad";
     wtip = `AP mode is set${w.ssid?" ("+w.ssid+")":""} but hostapd isn't running on ${w.iface||"the AP interface"}`;
   }
-  $("c-wifi").textContent = wt; $("c-wifi-dot").className = "dot "+wc; $("c-wifi-box").title = wtip;
+  if(w.ap) wtip += "\nAlso up: "+apTip(w.ap);
+  $("c-wifi").textContent = wt; $("c-wifi-dot").className = "dot "+wc;
+  $("c-wifi-box").title = wtip+"\nClick to re-check.";
 
   let nt = "checking…", nc = "", ntip = "checking internet…";
   if(i.online===true){
-    nt = "online"+(i.latency_ms!=null?" "+i.latency_ms+" ms":""); nc = i.dns===false ? "warn" : "ok";
-    ntip = `Internet reachable via ${i.via||"?"}`+(i.dns===false?", but DNS lookups fail":"");
+    nt = "online"; nc = i.dns===false ? "warn" : "ok";
+    ntip = `Internet reachable via ${i.via||"?"}`+(i.latency_ms!=null?`, ${i.latency_ms} ms`:"")+(i.dns===false?", but DNS lookups fail":"");
   } else if(i.online===false){
     nt = "offline"; nc = "bad";
     ntip = i.via ? `No internet (default route via ${i.via}, nothing answers)` : "No internet (no default route)";
   }
-  $("c-net").textContent = nt; $("c-net-dot").className = "dot "+nc; $("c-net-box").title = ntip;
-  // the first status call only starts the probe; look again shortly instead of in 15 s
-  if(i.online==null && !renderNet.retried){ renderNet.retried = true; setTimeout(refresh, 3000); }
+  $("c-net").textContent = nt; $("c-net-dot").className = "dot "+nc;
+  $("c-net-box").title = ntip+"\nClick to re-check.";
+  // a probe is still running (first load, or the route just changed), or a network change
+  // is settling: look again in a moment instead of waiting for the 15 s status poll
+  clearTimeout(netRetry);
+  if(i.online==null || i.checking || Date.now() < netWatchUntil)
+    netRetry = setTimeout(()=>netCheck(true), i.online==null ? 1500 : 3000);
 }
+// Re-read the radios and re-probe the internet now (header chip click, network changes).
+async function netCheck(quiet){
+  if(!quiet){ $("c-net").textContent = "checking…"; $("c-net-dot").className = "dot"; }
+  if(netCheck.busy) return;
+  netCheck.busy = true;
+  try{
+    const n = await api("/api/netcheck");
+    if(S) S.net = n;
+    renderNet(n);
+    if((location.hash||"").slice(1)==="network") loadNetwork();
+  }catch(e){ /* the next status poll retries */ }
+  finally{ netCheck.busy = false; }
+}
+// After a Wi-Fi change the link takes a while to come up: keep re-checking for `sec` seconds.
+function netWatch(sec){ netWatchUntil = Date.now() + sec*1000; netCheck(true); }
 // Robot-wide switches, shown and changed in the Overview → Robot panel, the single
 // home for the pairing key and these switches.
 // sta_t = the robot's link to the Unitree cloud (RemoteConnectionEnabled). The app calls a
@@ -764,9 +793,12 @@ function toggleRowsHtml(t){
     const st = t[name], d = TOGGLES[name];
     if(!st || !st.available) return "";
     const on = !!st.on;
-    return `<dt>${d.label}</dt><dd style="font-family:var(--sans)"><span style="display:flex;align-items:center;gap:10px">`+
+    // the explanation is on the ⓘ: hover on a desktop, tap to unfold it on a phone
+    return `<dt>${d.label}<span class="info" title="${esc(d.note)}" `+
+      `onclick="this.parentNode.nextElementSibling.querySelector('.tip').classList.toggle('open')">ⓘ</span></dt>`+
+      `<dd style="font-family:var(--sans)"><span style="display:flex;align-items:center;gap:10px">`+
       `<button class="sw sm${on?" on":""}" onclick="flipToggle('${name}',${!on})" aria-label="${d.label}"></button>`+
-      `<span>${on ? d.on : d.off}</span></span><div class="note" style="margin-top:4px;white-space:normal">${esc(d.note)}</div></dd>`;
+      `<span>${on ? d.on : d.off}</span></span><div class="note tip">${esc(d.note)}</div></dd>`;
   }).join("");
 }
 async function flipToggle(name, on){
@@ -1550,12 +1582,21 @@ async function loadNetwork(){
   try{
     const s = await api("/api/network");
     $("net-mode").textContent = s.available ? ("mode: "+s.mode) : "network_manager scripts not found";
+    // mark which radio is actually live (the Go2 can run the STA link and the AP together)
+    const w = s.live || {}, apLive = w.state==="ap" ? w : w.ap;
+    const staOn = w.state==="connected";
+    const staTxt = (staOn ? w.ssid : s.sta_ssid) || "-";
+    const staSt = staOn ? "connected"+(w.signal_dbm!=null?", "+w.signal_dbm+" dBm":"")
+                : s.mode==="STA" ? "not connected" : (s.sta_ssid ? "off" : "");
+    const apTxt = (apLive ? apLive.ssid : s.ap_ssid) || "-";
+    const apSt = apLive ? "running"+(apLive.clients!=null?", "+apLive.clients+" client(s)":"")
+               : (s.ap_ssid ? "off" : "");
     $("net-kv").innerHTML = kv([
       ["Mode", s.mode],
       ["Interface", s.iface+(s.up?" · up":" · down")],
       ["IP", s.ip||"-"],
-      ["AP SSID", s.ap_ssid||"-"],
-      ["STA SSID", s.sta_ssid||"-"],
+      ["STA SSID", staTxt+(staSt?"  ·  "+staSt:""), staOn ? "ok" : ""],
+      ["AP SSID", apTxt+(apSt?"  ·  "+apSt:""), apLive ? "ok" : ""],
     ]);
     $("net-apply").disabled = !s.available;
   }catch(e){ if(!(e instanceof AuthError)) err(e.message); }
@@ -1572,7 +1613,7 @@ async function applyNetwork(){
     const r = await api("/api/network","POST",body);
     $("net-out").textContent = r.out||"";
     $("net-msg").textContent = r.ok ? "done" : ("failed — exit "+r.rc);
-    loadNetwork();
+    loadNetwork(); netWatch(45);     // header chips follow the link as it comes up
   }catch(e){ if(!(e instanceof AuthError)) $("net-msg").textContent = "error: "+e.message; }
   finally{ $("net-apply").disabled = false; }
 }
@@ -1581,7 +1622,7 @@ async function stopNetwork(){
   $("net-msg").textContent = "stopping…"; $("net-out").textContent = "";
   try{
     const r = await api("/api/network","POST",{action:"stop"});
-    $("net-out").textContent = r.out||""; $("net-msg").textContent = "stopped"; loadNetwork();
+    $("net-out").textContent = r.out||""; $("net-msg").textContent = "stopped"; loadNetwork(); netWatch(20);
   }catch(e){ if(!(e instanceof AuthError)) $("net-msg").textContent = "error: "+e.message; }
 }
 

@@ -431,12 +431,20 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if u.path == "/api/status":
                 return self._json(self._status())
+            if u.path == "/api/netcheck":     # header chips: re-read the radios, re-probe internet now
+                return self._json({"wifi": netstat.wifi(self.robot.root),
+                                   "internet": netstat.internet(force=True)})
             if u.path == "/api/secdev":
                 return self._json(secdev_summary(self.robot, probe=qs.get("probe", ["0"])[0] == "1"))
             if u.path == "/api/services":
                 return self._json(services.list_services(self.robot.root))
             if u.path == "/api/network":
-                return self._json(network.status(self.robot.root))
+                st = network.status(self.robot.root)
+                try:                          # what the radios really do (STA link, AP up)
+                    st["live"] = netstat.wifi(self.robot.root)
+                except Exception:
+                    st["live"] = None
+                return self._json(st)
             if u.path == "/api/backup":
                 return self._json(self._backup_listing())
             if u.path.startswith("/api/backup/file/"):
