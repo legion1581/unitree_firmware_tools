@@ -122,11 +122,23 @@ def status(robot, live=False):
         "device_present": os.path.exists(dev),
         "folder_ok": bool(cat.get("folder_link")),
         "source": cat.get("source"),
-        "installed": installed_version(robot),
+        "installed": _installed_label(installed_version(robot), cat),
         "versions": [{"version": v.get("version"), "label": v.get("label") or v.get("version"),
                       "default": bool(v.get("default"))}
                      for v in cat.get("versions", [])],
     }
+
+
+def _installed_label(module_ver, cat):
+    """The robot records the OTA module version (basic_module, e.g. 1.0.0.5); the
+    catalog names firmware by its build (e.g. APP_20240311) and maps it via
+    module_version. Return the catalog version that matches, else the raw one."""
+    if not module_ver:
+        return module_ver
+    for v in cat.get("versions", []):
+        if module_ver in (v.get("version"), v.get("module_version")):
+            return v.get("version")
+    return module_ver
 
 
 # ---- flash -----------------------------------------------------------------

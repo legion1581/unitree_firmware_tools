@@ -83,7 +83,8 @@ def status(robot, probe_lowcmd=True):
     try:
         sel = selector.select(robot)
         if sel:
-            how = "version match" if sel["how"] == "version" else "md5 fingerprint"
+            how = {"version": "version match", "fingerprint": "md5 fingerprint",
+                   "point": "point release"}.get(sel["how"], sel["how"])
             verdict["signals"]["package"] = f"{robot.platform} {sel['entry']['firmware']} ({how})"
     except Exception:
         pass
@@ -133,6 +134,9 @@ def resolve_package(robot, local=None, log=print):
             f"{entry['firmware']} by md5 fingerprint ({sel['state'] or 'binaries'}"
             + (f"; also matches {', '.join(v for v in sel['matches'] if v != entry['firmware'])}"
                if len(sel["matches"]) > 1 else "") + ").")
+    elif sel["how"] == "point":
+        log(f"Firmware {fw} is a point release of {entry['firmware']}; using the "
+            f"{robot.platform} {entry['firmware']} package.")
     else:
         log(f"Selected {robot.platform} {entry['firmware']} package (by firmware version).")
 
@@ -183,6 +187,14 @@ def enable(robot, local=None, assume_yes=False, confirm=input, log=print, offer_
             log(f"  {r['name']:20s} {r['verdict']}")
         if all(r["verdict"] == installer.INSTALLED for r in pf):
             log("\nAlready fully enabled. Nothing to do."); return False
+        # A point release (X.Y.Z.W on the X.Y.Z package) may carry slightly newer
+        # target binaries: patch them anyway; the originals are backed up first.
+        point = local is None and (selector.select(robot) or {}).get("how") == "point"
+        changed = [r["name"] for r in pf if r["verdict"] == installer.FOREIGN]
+        if point and changed:
+            log(f"\nPoint release {robot.firmware_version()[0]}: {', '.join(changed)} differ from the "
+                f"{manifest.get('firmware') or 'base'} originals; they are backed up and replaced "
+                "(disable restores them).")
         if not assume_yes:
             ans = confirm("\nProceed with backup + install? [y/N]: ").strip().lower()
             if ans not in ("y", "yes"):
@@ -190,7 +202,8 @@ def enable(robot, local=None, assume_yes=False, confirm=input, log=print, offer_
         # stop the running stack (OTA way) so no live service clobbers the patch
         stop_stack_guarded(robot, assume_yes=assume_yes, confirm=confirm, log=log)
         log("")
-        backup_dir, _ = inst.install(pkg_dir, manifest, log=log)
+        backup_dir, _ = inst.install(pkg_dir, manifest, log=log, force=bool(point),
+                                     firmware=robot.firmware_version()[0])
         if backup_dir:
             log(f"\nOriginals backed up to: {backup_dir}")
         log("Secondary development installed. Power-cycle the robot (turn OFF, then ON) to activate.")
@@ -313,12 +326,19 @@ def disable(robot, local=None, log=print):
 
 
 def usable_backup(robot, manifest=None):
-    """Newest backup whose files are this firmware's originals, or None."""
+    """Newest backup whose files are this firmware's originals, or None: either
+    taken on this exact firmware (recorded since point-release support) or whose
+    md5s equal the package's originals."""
     m = manifest or local_manifest(robot)
     originals = {e["name"]: e.get("original_md5") for e in (m or {}).get("files", [])}
+    fw = robot.firmware_version()[0]
     for b in list_backups(robot):
         files = b["manifest"].get("files", [])
-        if files and (not originals or all(originals.get(f["name"]) == f["md5"] for f in files)):
+        if not files:
+            continue
+        if fw and b["manifest"].get("firmware") == fw:
+            return b
+        if not originals or all(originals.get(f["name"]) == f["md5"] for f in files):
             return b
     return None
 

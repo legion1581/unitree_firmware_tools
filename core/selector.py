@@ -11,6 +11,10 @@ listing every packaged firmware version with, per target file, its vanilla
      whose *patched* set matches (already enabled). This handles a robot whose
      reported version has no dedicated package but whose binaries are byte-for-byte
      one we do package (many Unitree releases ship identical service binaries).
+  3. by point release            — a 4-part firmware X.Y.Z.W (e.g. R1 1.4.2.11) is a
+     small update of X.Y.Z, so it uses the newest X.Y.Z package even when some
+     target binaries differ. The enable path patches those anyway (they are backed
+     up first) and the backup records the firmware so disable restores them.
 
 Many versions share byte-identical binaries, so a fingerprint can match a whole
 group; they are interchangeable (same patched + same vanilla + same factory), so
@@ -41,6 +45,16 @@ def load_index(platform):
     if idx.get("schema") != 1 or "versions" not in idx:
         return None
     return idx
+
+
+def base_version(v):
+    """'1.4.2.11' -> '1.4.2' (first three numeric parts); '' if fewer than three."""
+    parts = re.findall(r"\d+", v or "")
+    return ".".join(parts[:3]) if len(parts) >= 3 else ""
+
+
+def is_point_release(v):
+    return len(re.findall(r"\d+", v or "")) > 3
 
 
 def supported_versions(platform, index=None):
@@ -99,6 +113,16 @@ def select(robot, index=None, firmware=None):
     matched = [(v["firmware"], _match_state(v, fp)) for v in index["versions"]]
     matched = [(f, s) for f, s in matched if s]
     if not matched:
+        # 3) point release X.Y.Z.W -> newest package whose base is X.Y.Z
+        base = base_version(fw)
+        if base and is_point_release(fw):
+            same = sorted((v for v in index["versions"] if base_version(v["firmware"]) == base),
+                          key=lambda v: _verkey(v["firmware"]), reverse=True)
+            if same:
+                entry = same[0]
+                return {"version": entry["firmware"], "entry": entry, "how": "point",
+                        "state": _match_state(entry, fp),
+                        "matches": [v["firmware"] for v in same], "fingerprint": fp}
         return None
     # prefer a member whose firmware equals the reported version, else newest.
     matched.sort(key=lambda t: (t[0] != fw, _verkey(t[0])), reverse=False)

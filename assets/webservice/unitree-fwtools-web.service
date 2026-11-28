@@ -15,6 +15,9 @@ EnvironmentFile=-/etc/unitree-fwtools/web.env
 ExecStart=/usr/bin/python3 __REPO__/webapp.py --service
 Restart=on-failure
 RestartSec=3
+# Only stop the web server itself on restart/update: Wi-Fi clients (wpa_supplicant,
+# dhclient) and services started from the UI or console must survive it.
+KillMode=process
 
 [Install]
 WantedBy=multi-user.target

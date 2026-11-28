@@ -1,6 +1,6 @@
 # Unitree Firmware Tools
 
-![version](https://img.shields.io/badge/version-2.1.18-blue)
+![version](https://img.shields.io/badge/version-2.1.19-blue)
 ![Go2](https://img.shields.io/badge/Go2-1.1.1--1.1.15-brightgreen)
 ![G1](https://img.shields.io/badge/G1-1.4.0--1.5.6-brightgreen)
 ![R1](https://img.shields.io/badge/R1-1.4.2-brightgreen)
@@ -27,13 +27,16 @@ resulting from its use.
 
 | Robot | Firmware versions |
 |---|---|
-| **R1** | 1.4.2 |
-| **G1** | 1.4.0, 1.4.5, 1.4.9, 1.5.3, 1.5.4, 1.5.6 |
-| **Go2** | 1.1.1, 1.1.2, 1.1.3, 1.1.4, 1.1.6, 1.1.7, 1.1.11, 1.1.14, 1.1.15 |
+| **R1** | 1.4.2 (and 1.4.2.x) |
+| **G1** | 1.4.0, 1.4.5, 1.4.9, 1.5.3, 1.5.4, 1.5.6 (and their .x point releases) |
+| **Go2** | 1.1.1, 1.1.2, 1.1.3, 1.1.4, 1.1.6, 1.1.7, 1.1.11, 1.1.14, 1.1.15 (and their .x point releases) |
 
 AIR and PRO editions. EDU robots already have secondary development, so the tool shows it as on
 and leaves them alone. A firmware that isn't listed is often still supported: the tool fingerprints
 the robot's service binaries and picks the matching package when Unitree re-shipped the same files.
+Point releases (a fourth number, e.g. R1 1.4.2.11 or Go2 1.1.15.1) use the package of their base
+version (1.4.2, 1.1.15) even when a few binaries changed: those are backed up before patching, and
+the backup records the firmware so switching off puts that release's own files back.
 If nothing matches, it refuses rather than guesses.
 
 ## Features
@@ -73,6 +76,30 @@ If nothing matches, it refuses rather than guesses.
   into the new system — p7 is never written while mounted. **Dry-run by default** (decompresses
   and measures, writes nothing); a real write needs a typed confirmation. A failed real write
   means recovering the board over USB (Rockchip maskrom) from the p8 backup, so back up first.
+- **Lie the robot down first**: a p7 backup and a flash (dry run included) reboot the robot and
+  release the motors, so a standing robot would drop. Both ask you to confirm the dog is lying
+  down (or a humanoid is on its hoist) before they start, and the API refuses them without that
+  confirmation. There is no automatic crouch: the OTA zero-position move was found unsafe.
+- **AES key** (shown on Status → Robot, changed in Settings → Robot): shows the Bluetooth / app-pairing key
+  (`/unitree/etc/key/aes_key.bin`) and lets you set it. The Unitree app encrypts Bluetooth Wi-Fi
+  setup with the key Unitree's cloud stores for the serial number (`dev.key`), which is fixed at the
+  robot's first registration and never changes, even after unbind and rebind. A reflash makes the
+  robot generate a new random key, so paste the cloud key back here, or press **Sync with cloud**:
+  the robot signs in with your Unitree account (or a token), finds its own serial number in the
+  account and writes that key. It needs internet; the login is used once and never saved. The old
+  key is kept as a `.bak-<timestamp>` file, and the app's local connection service
+  (`webrtc_signal_server`, which loads the key only at start) is restarted so the app sees the
+  robot again. Firmware without a key file (e.g. Go2 1.1.11) shows "not found" and offers neither
+  action.
+- **STA-T and OTA switches** (Settings → Robot; Status shows their state). *STA-T* is the robot's
+  link to the Unitree cloud (`/unitree/etc/remote_connection/RemoteConnectionEnabled`), named after
+  the app's remote connection mode (next to STA-L, same Wi-Fi, and AP, the robot's hotspot). When
+  it's off, robot_state never connects and the app lists the robot as offline, even on the same
+  Wi-Fi. After a flash it starts off, so switch it on if you use the app. *Allow Unitree OTA
+  updates* starts or stops Unitree's update agent (`ota_box`), exactly like the app's OTA switch.
+  While it's off, the app can't install an update over secondary development or a custom image.
+  Like the app's switch it resets to off at every reboot (the robot does that itself).
+- **Main MCU update** (Go2 firmware 1.1.1+): flash the motor / power-controller firmware.
 - **Console**: a root shell in the browser.
 - **Offline install** from a local package: `./start.sh --cli --package <dir|zip>`.
 

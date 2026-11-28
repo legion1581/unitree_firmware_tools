@@ -33,7 +33,7 @@ from urllib.parse import urlparse, parse_qs
 
 import config
 import platforms
-from features import (air_modules, auth, bkstore, flash, mcu_update, network,
+from features import (aes_key, air_modules, auth, bkstore, cloud_key, flash, mcu_update, netstat, network, toggles,
                      partitions, prefs, secondary_dev, services, supervisor,
                      updater, webservice)
 
@@ -70,6 +70,12 @@ class Job:
 
 
 _AUTOBUILD = {"tried": False}
+
+# Reboot-type actions (p7 backup, flash) stop the whole stack: the motors release,
+# so a standing robot drops. The user must put it down first (the automatic
+# zero-position crouch was removed as unsafe, see fe9b633).
+POSTURE_ERROR = ("confirm the robot is lying down (or on its hoist) first: the robot "
+                 "reboots and the motors release, so a standing robot would drop")
 
 
 def maybe_autobuild(robot):
@@ -229,6 +235,9 @@ def secdev_summary(robot, probe=False):
     unsupported = None
     if pkg and pkg["how"] == "version":
         checks.append(_check("Firmware", fw, "ok", f"supported ({robot.platform} {fw} package)"))
+    elif pkg and pkg["how"] == "point":
+        checks.append(_check("Firmware", fw, "ok",
+                             f"point release of {pkg['version']}, using the {pkg['version']} package"))
     elif pkg:
         checks.append(_check("Firmware", fw or "unknown", "warn",
                              f"not a packaged version; its binaries match the {pkg['version']} package"))
@@ -477,6 +486,8 @@ class Handler(BaseHTTPRequestHandler):
                      "/api/guardian": self._guardian,
                      "/api/webservice": self._webservice,
                      "/api/flash": self._flash_action,
+                     "/api/aes_key": self._aes_key,
+                     "/api/toggle": self._toggle,
                      "/api/mcu": self._mcu_action,
                      "/api/update": self._update_action,
                      "/api/password": self._password}.get(u.path)
@@ -582,6 +593,8 @@ class Handler(BaseHTTPRequestHandler):
         if action == "backup_p7":
             if not body.get("confirm"):
                 return self._json({"error": "confirmation required"}, 400)
+            if not body.get("posture_ok"):
+                return self._json({"error": POSTURE_ERROR}, 400)
             lines = []
             try:
                 plan = flash.arm(mode="backup", log=lines.append,
@@ -678,6 +691,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "confirmation required"}, 400)
             if mode == "real" and body.get("confirm") != "FLASH":
                 return self._json({"error": "type FLASH to confirm a real write to p7"}, 400)
+            if not body.get("posture_ok"):
+                return self._json({"error": POSTURE_ERROR}, 400)
             lines = []
             # A real flash powers OFF when done (default) so the dog settles to the
             # ground as the motors de-energize and stays down — safer than rebooting
@@ -713,6 +728,45 @@ class Handler(BaseHTTPRequestHandler):
     @staticmethod
     def _cookie(value, max_age):
         return f"{COOKIE}={value}; Max-Age={max_age}; Path=/; HttpOnly; SameSite=Strict"
+
+    def _toggle(self, body):
+        """Robot-wide switches: {name: internet|ota, on: bool}."""
+        name, on = body.get("name"), body.get("on")
+        if not isinstance(on, bool):
+            return self._json({"error": "on must be true or false"}, 400)
+        fn = {"internet": toggles.set_internet, "ota": toggles.set_ota}.get(name)
+        if not fn:
+            return self._json({"error": "name must be internet or ota"}, 400)
+        lines = []
+        st = fn(on, root=self.robot.root, log=lines.append)
+        return self._json({"ok": True, "name": name, "state": st, "lines": lines})
+
+    def _aes_key(self, body):
+        """Set the Bluetooth / app-pairing AES key (/unitree/etc/key/aes_key.bin)."""
+        if not body.get("confirm"):
+            return self._json({"error": "confirmation required"}, 400)
+        lines = []
+        extra = {}
+        key = body.get("key", "")
+        if not aes_key.read(self.robot.root)["present"]:
+            return self._json({"error": "this firmware has no AES key file; app pairing "
+                                        "does not use one, so there is nothing to set"}, 400)
+        if body.get("action") == "cloud":
+            # credentials are used for this request only; never stored or logged
+            sn = self.robot.info().sn
+            try:
+                found = cloud_key.fetch_key(sn, self.robot.platform, region=body.get("region", "auto"),
+                                            email=(body.get("email") or "").strip(),
+                                            password=body.get("password") or "",
+                                            token=(body.get("token") or "").strip())
+            except cloud_key.CloudError as e:
+                return self._json({"error": str(e)}, 400)
+            key = found["key"]
+            extra = {"cloud": {"region": found["region"], "alias": found["alias"], "sn": sn}}
+            lines.append(f"cloud key for {sn} ({found['region']}): {key}")
+        res = aes_key.write(key, root=self.robot.root, log=lines.append)
+        return self._json({"ok": True, **res, **extra, "lines": lines,
+                           "aes_key": aes_key.read(self.robot.root)})
 
     def _login(self, body):
         if not auth.check_password(body.get("password", "")):
@@ -751,6 +805,18 @@ class Handler(BaseHTTPRequestHandler):
             "version": config.version(),
             "job": None,
         }
+        try:
+            out["net"] = {"wifi": netstat.wifi(self.robot.root), "internet": netstat.internet()}
+        except Exception as e:
+            out["net"] = {"error": str(e)}
+        try:
+            out["toggles"] = toggles.status(self.robot.root)
+        except Exception as e:
+            out["toggles"] = {"error": str(e)}
+        try:
+            out["aes_key"] = aes_key.read(self.robot.root)
+        except Exception as e:
+            out["aes_key"] = {"present": False, "hex": None, "error": str(e)}
         try:
             out["secdev"] = secdev_summary(self.robot)
         except Exception as e:

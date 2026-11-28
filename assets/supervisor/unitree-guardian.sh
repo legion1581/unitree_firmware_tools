@@ -87,8 +87,35 @@ ensure_root_pw() {
 
 # --- stack / wifi -------------------------------------------------------------
 stack_ok() { pgrep -x master_service >/dev/null 2>&1 && pgrep -f '/basic_service' >/dev/null 2>&1; }
-wlan_up()  { [ "$(cat /sys/class/net/wlan0/carrier 2>/dev/null)" = "1" ]; }
-nm_script() { ls /unitree/module/network_manager/*/upper_bluetooth/"$1" 2>/dev/null | head -1; }
+wifi_mode() { head -n1 "$WIFI_MODE_FILE" 2>/dev/null | tr -d '[:space:]'; }
+# "up" per mode: STA = wlan0 associated; AP = hostapd running (the AP is on its own
+# interface, wlan1, so wlan0 having no carrier is normal there); UNSET = nothing to keep up.
+wlan_up() {
+    case "$(wifi_mode)" in
+        AP)    pgrep -x hostapd >/dev/null 2>&1 ;;
+        UNSET) return 0 ;;
+        *)     [ "$(cat /sys/class/net/wlan0/carrier 2>/dev/null)" = "1" ] ;;
+    esac
+}
+# network_manager layout: 2.x = <nm>/upper_bluetooth, older = <nm>/<ver>/upper_bluetooth
+nm_script() {
+    ls /unitree/module/network_manager/upper_bluetooth/"$1" \
+       /unitree/module/network_manager/*/upper_bluetooth/"$1" 2>/dev/null | head -1
+}
+
+# network_manager 2.x wpa_connect.sh -r judges a reconnect by grepping its whole,
+# append-only wpa_<ssid>.log for "CTRL-EVENT-DISCONNECTED ... reason=2|15|23", so one
+# old router-side disconnect makes every later reconnect fail as "WRONG PASSWORD".
+# Move those logs aside (kept as .prev) so the next reconnect starts clean.
+rotate_wpa_logs() {
+    d=$(dirname "$(nm_script wpa_connect/wpa_connect.sh)" 2>/dev/null)
+    [ -n "$d" ] && [ -d "$d" ] || return 0
+    for f in "$d"/wpa_*.log; do
+        [ -f "$f" ] || continue
+        case "$f" in *wpa_script_*) continue ;; esac
+        mv -f "$f" "$f.prev" 2>/dev/null && log "rotated $(basename "$f") (stale disconnects poison wpa_connect -r)"
+    done
+}
 
 save_wifi() {
     [ -f "$WIFI_MODE_FILE" ] && cp -f "$WIFI_MODE_FILE" "$STASH/WIFI_MODE" 2>/dev/null
@@ -122,14 +149,18 @@ restore_wifi() {
     [ -f "$STASH/wpa.conf" ]     && cp -f "$STASH/wpa.conf"     "$WPA_CONF"       2>/dev/null
     [ -f "$STASH/hostapd.conf" ] && cp -f "$STASH/hostapd.conf" "$HOSTAPD_CONF"   2>/dev/null
     wi=$(nm_script wifi_init.sh)
+    rotate_wpa_logs
     if [ -n "$wi" ]; then
-        sh "$wi" 2>/dev/null
+        # the robot's own bring-up (reloads the driver, then AP or STA per WIFI_MODE);
+        # never mix in our standalone wpa_supplicant/dhclient while these scripts exist
+        log "re-running $wi"
+        bash "$wi" >/dev/null 2>&1
     else  # /unitree wifi scripts gone (broken stack) -> stand-alone bring-up
         mode=$(cat "$WIFI_MODE_FILE" 2>/dev/null)
         if [ "$mode" = "AP" ]; then
             ap=$(nm_script ap_connect/ap_connect.sh);  [ -n "$ap" ] && sh "$ap" -r 2>/dev/null || restore_wifi_standalone
         else
-            wp=$(nm_script wpa_connect/wpa_connect.sh); [ -n "$wp" ] && sh "$wp" -i wlan0 -r 2>/dev/null || restore_wifi_standalone
+            wp=$(nm_script wpa_connect/wpa_connect.sh); [ -n "$wp" ] && bash "$wp" -i wlan0 -r 2>/dev/null || restore_wifi_standalone
         fi
     fi
 }
@@ -137,6 +168,7 @@ restore_wifi() {
 fallback_done=0
 linkfail=0
 log "guardian start (boot_grace=${BOOT_GRACE}s poll=${POLL}s keep_root_pw=${KEEP_ROOT_PW} keep_root_ssh=${KEEP_ROOT_SSH})"
+rotate_wpa_logs
 while :; do
     ensure_ssh
     ensure_sshd_root_login
@@ -158,7 +190,7 @@ while :; do
     else
         linkfail=$((linkfail + 1))
         if [ "$linkfail" -ge "$LINK_FAIL_MAX" ]; then
-            log "wlan0 no carrier for ~$((linkfail * POLL))s -> restore wifi"
+            log "wifi ($(wifi_mode)) down for ~$((linkfail * POLL))s -> restore wifi"
             restore_wifi
             linkfail=0
         fi

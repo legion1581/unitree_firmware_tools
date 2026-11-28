@@ -103,7 +103,7 @@ class Installer:
         return all_installed, report
 
     # ---- install ------------------------------------------------------------
-    def install(self, pkg_dir, manifest, force=False, dry_run=False, log=print):
+    def install(self, pkg_dir, manifest, force=False, dry_run=False, log=print, firmware=None):
         """Back up + replace every file. Returns (backup_dir, results)."""
         pf = self.preflight(pkg_dir, manifest)
         bad = [r for r in pf if r["verdict"] == BADPKG]
@@ -168,6 +168,7 @@ class Installer:
                     "created": ts,
                     "package_id": manifest.get("package_id"),
                     "robot": manifest.get("robot"),
+                    "firmware": firmware,       # device firmware the originals came from
                     "files": backup_files,
                 }, f, indent=2)
         return (backup_dir if backup_files else None), results

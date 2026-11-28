@@ -6,8 +6,10 @@
 <title>Unitree Firmware Tools</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <script>
-  // apply the saved theme before first paint
-  try{ const t = localStorage.getItem("fwtools-theme"); if(t==="light"||t==="dark") document.documentElement.dataset.theme = t; }catch(e){}
+  // apply the saved theme before first paint; no saved choice = dark (default)
+  (function(){ let t = null; try{ t = localStorage.getItem("fwtools-theme"); }catch(e){}
+    if(t==="light"||t==="dark") document.documentElement.dataset.theme = t;
+    else if(t!=="auto") document.documentElement.dataset.theme = "dark"; })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -84,6 +86,8 @@
   #err:empty{display:none}
 
   dl.kv{display:grid;grid-template-columns:130px 1fr;margin:0;row-gap:0}
+  dl.kv#kv-robotset{grid-template-columns:200px 1fr}
+  @media (max-width:600px){dl.kv#kv-robotset{grid-template-columns:130px 1fr}}
   dl.kv dt,dl.kv dd{padding:7px 0;border-bottom:1px solid var(--line);margin:0}
   dl.kv dt{color:var(--muted)}
   dl.kv dd{font-family:var(--mono);font-size:13px;word-break:break-word;white-space:pre-line}
@@ -157,7 +161,7 @@
 
   /* ---------- backup ---------- */
   .parts{list-style:none;margin:0;padding:0}
-  .parts li{display:grid;grid-template-columns:110px 1fr auto 104px 34px;gap:14px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+  .parts li{display:grid;grid-template-columns:110px 1fr auto 124px 34px;gap:14px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
   .parts li:last-child{border-bottom:none}
   .parts .nm{font:500 13px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .parts .ds{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -230,6 +234,8 @@
   <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></symbol>
   <symbol id="i-robot" viewBox="0 0 16 16"><rect x="3" y="4.5" width="10" height="8" rx="1.5"/><path d="M8 2v2.5M6 8.5h.01M10 8.5h.01"/></symbol>
   <symbol id="i-chip" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 16 16"><path d="M1.8 6.2a9 9 0 0 1 12.4 0M4 8.6a5.8 5.8 0 0 1 8 0M6.2 11a2.6 2.6 0 0 1 3.6 0"/><path d="M8 13.4h.01"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c1.8 1.7 2.6 3.8 2.6 6S9.8 12.3 8 14M8 2C6.2 3.7 5.4 5.8 5.4 8S6.2 12.3 8 14"/></symbol>
   <symbol id="i-out" viewBox="0 0 16 16"><path d="M6 2.5H3.5v11H6M10 5l3 3-3 3M13 8H6.5"/></symbol>
 </svg>
 
@@ -253,11 +259,14 @@
 <header>
   <div class="bar">
     <div class="brand"><span class="mark"></span><span class="bt">Unitree Firmware Tools</span><small id="c-ver" title="tool version"></small></div>
-    <div class="readout" title="robot · firmware · secondary development">
+    <div class="readout">
       <span><svg class="i"><use href="#i-robot"/></svg><b id="c-model" style="font-weight:500">…</b></span>
       <span class="hide-sm"><svg class="i"><use href="#i-chip"/></svg><span id="c-fw" style="padding:0;border:0;background:none">…</span></span>
       <span><i class="dot" id="c-sd-dot"></i><span id="c-sd" style="padding:0;border:0;background:none">sec dev</span></span>
+      <span id="c-wifi-box" title="Wi-Fi"><svg class="i"><use href="#i-wifi"/></svg><i class="dot" id="c-wifi-dot"></i><span id="c-wifi" class="hide-sm" style="padding:0;border:0;background:none">…</span></span>
+      <span id="c-net-box" title="Internet"><svg class="i"><use href="#i-globe"/></svg><i class="dot" id="c-net-dot"></i><span id="c-net" class="hide-sm" style="padding:0;border:0;background:none">…</span></span>
     </div>
+    <button class="iconbtn" id="refreshAllBtn" onclick="refreshAll()" title="refresh everything on this page"><svg class="i"><use href="#i-refresh"/></svg></button>
     <button class="iconbtn" onclick="cycleTheme()" title="theme"><svg class="i"><use class="theme-ic" href="#i-auto"/></svg></button>
     <button class="iconbtn" onclick="logout()" title="log out"><svg class="i"><use href="#i-out"/></svg></button>
   </div>
@@ -411,7 +420,7 @@
   <div id="flashHelp"></div>
 
   <div class="panel" id="mcuPanel" style="margin-top:18px;display:none">
-    <div class="hd"><h3>Main MCU update</h3><span class="sub">flash the motor / power controller firmware</span></div>
+    <div class="hd"><h3>Main MCU update</h3><span class="sub">Go2 1.1.1+</span></div>
     <div class="bd" id="mcuBody"><p class="note">loading…</p></div>
   </div>
   <div id="mcuHelp"></div>
@@ -451,6 +460,11 @@
         <div class="row" style="margin-top:12px"><button onclick="logout()">Log out</button></div>
       </div>
     </div>
+  </div>
+
+  <div class="panel" id="robotset-panel">
+    <div class="hd"><h3>Robot</h3><span class="sub">app pairing key, Unitree cloud and OTA</span></div>
+    <div class="bd"><dl class="kv" id="kv-robotset"></dl></div>
   </div>
 
   <div class="panel">
@@ -530,10 +544,61 @@
   </div>
 </div>
 
+<div class="modal" id="aesModal" role="dialog" aria-modal="true" aria-labelledby="aesTitle">
+  <div class="box">
+    <h3 id="aesTitle">Change AES key</h3>
+    <p class="note" style="margin-top:0">The 16-byte key the Unitree app uses for Bluetooth Wi-Fi setup
+    (<span class="mono">/unitree/etc/key/aes_key.bin</span>). It must match the key Unitree's cloud stores for this
+    serial number (<span class="mono">dev.key</span>), which never changes. After a reflash the robot makes a new random
+    key and pairing fails until you paste the cloud key here.</p>
+    <div class="note">Current: <span class="mono" id="aesCur">-</span></div>
+    <input type="text" id="aesIn" placeholder="32 hex characters" spellcheck="false" autocomplete="off" maxlength="64"
+           style="font-family:var(--mono);width:100%;box-sizing:border-box;margin-top:8px"
+           onkeydown="if(event.key==='Enter'){event.preventDefault();setAesKey();}">
+    <div class="note" id="aesMsg" style="margin-top:6px;min-height:1.2em">The current key is backed up first, and the app connection service restarts to load it.</div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end;gap:8px">
+      <button onclick="closeAes()">Cancel</button>
+      <button class="primary" id="aesBtn" onclick="setAesKey()">Set key</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="aesCloudModal" role="dialog" aria-modal="true" aria-labelledby="aesCloudTitle">
+  <div class="box">
+    <h3 id="aesCloudTitle">Sync AES key with cloud</h3>
+    <p class="note" style="margin-top:0">Signs in to your Unitree account, finds this robot (<span class="mono" id="aesCloudSn">-</span>)
+    and writes its cloud key here. The robot needs internet. Your login is used once and not saved.</p>
+    <p class="warn" id="aesCloudOffline" style="display:none;margin:0 0 8px">The robot looks offline (see the header), so this will probably fail.</p>
+    <div class="row" style="gap:14px;flex-wrap:wrap;margin-bottom:8px">
+      <label class="note"><input type="radio" name="aesAuth" value="pw" checked onchange="aesAuthMode()"> E-mail &amp; password</label>
+      <label class="note"><input type="radio" name="aesAuth" value="token" onchange="aesAuthMode()"> Token</label>
+      <select id="aesRegion" style="margin-left:auto" title="account region">
+        <option value="auto">Region: auto</option><option value="global">Global</option><option value="cn">China</option>
+      </select>
+    </div>
+    <div id="aesPwBox">
+      <input type="text" id="aesEmail" placeholder="e-mail" autocomplete="username" spellcheck="false" style="width:100%;box-sizing:border-box">
+      <input type="password" id="aesPass" placeholder="password" autocomplete="current-password" style="width:100%;box-sizing:border-box;margin-top:6px"
+             onkeydown="if(event.key==='Enter'){event.preventDefault();syncAesKey();}">
+    </div>
+    <div id="aesTokBox" style="display:none">
+      <input type="password" id="aesToken" placeholder="access token" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box;font-family:var(--mono)"
+             onkeydown="if(event.key==='Enter'){event.preventDefault();syncAesKey();}">
+    </div>
+    <div class="note" id="aesCloudMsg" style="margin-top:8px;min-height:1.2em"></div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end;gap:8px">
+      <button onclick="closeAesCloud()">Cancel</button>
+      <button class="primary" id="aesCloudBtn" onclick="syncAesKey()">Sync</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
   <div class="box">
     <h3 id="dlgTitle"></h3>
     <div id="dlgMsg" style="white-space:pre-line;color:var(--muted);font-size:14px;line-height:1.5"></div>
+    <label id="dlgCheckWrap" style="display:none;margin-top:14px;align-items:center;gap:8px;font-weight:600">
+      <input type="checkbox" id="dlgCheck" onchange="$('dlgOk').disabled=!this.checked"> <span id="dlgCheckText"></span></label>
     <div class="row" style="margin-top:16px;justify-content:flex-end;gap:8px">
       <button id="dlgCancel" onclick="dlgResolve(false)">Cancel</button>
       <button class="primary" id="dlgOk" onclick="dlgResolve(true)">OK</button>
@@ -617,6 +682,20 @@ function showTab(t){
   if(t==="backup"){ loadBackup(); loadFlash(); loadMcu(); }
 }
 document.querySelectorAll("nav a").forEach(a=>a.onclick=()=>showTab(a.dataset.tab));
+// Header ↻: reload the status and whatever the current tab shows (secdev includes the live sample).
+async function refreshAll(){
+  const b = $("refreshAllBtn"); if(b.disabled) return;
+  b.classList.add("spin"); b.disabled = true;
+  const t = (location.hash||"#status").slice(1);
+  try{
+    const jobs = [refresh()];
+    if(t==="secdev") jobs.push(probe());
+    if(t==="services") jobs.push(loadServices());
+    if(t==="network") jobs.push(loadNetwork());
+    if(t==="backup") jobs.push(loadBackup(), loadFlash(), loadMcu(true));
+    await Promise.allSettled(jobs);
+  } finally { b.classList.remove("spin"); b.disabled = false; }
+}
 
 /* ---- status ---- */
 let S = null;
@@ -633,6 +712,161 @@ function secureBootText(sb, magic){
   if(sb===false) return "off (unsigned loader, RKNS)";
   return magic ? `unknown (loader header "${magic}")` : "unknown (loader header unreadable)";
 }
+// Header Wi-Fi / internet chips. Text stays short; details go in the tooltip.
+function renderNet(n){
+  n = n || {};
+  const w = n.wifi || {}, i = n.internet || {};
+  let wt = "off", wc = "", wtip = "Wi-Fi off (mode "+(w.mode||"UNSET")+")";
+  if(w.state==="connected"){
+    wt = (w.ssid||"connected") + (w.signal_dbm!=null ? " "+w.signal_dbm+" dBm" : "");
+    wc = w.signal_dbm!=null && w.signal_dbm < -75 ? "warn" : "ok";
+    wtip = `Wi-Fi client on ${w.iface}: ${w.ssid||"?"}`+(w.signal_dbm!=null?`, ${w.signal_dbm} dBm`:"")+(w.ip?`, ${w.ip}`:"");
+  } else if(w.state==="disconnected"){
+    wt = "not connected"; wc = "bad";
+    wtip = "Wi-Fi client mode, not connected"+(w.ssid?` (configured: ${w.ssid})`:"");
+  } else if(w.state==="ap"){
+    wt = "AP "+(w.ssid||"")+(w.clients!=null?" · "+w.clients:""); wc = "ok";
+    wtip = `Access point on ${w.iface}: ${w.ssid||"?"}`+(w.ip?`, ${w.ip}`:"")+(w.clients!=null?`, ${w.clients} client(s)`:"");
+  } else if(w.state==="ap_down"){
+    wt = "AP down"; wc = "bad";
+    wtip = `AP mode is set${w.ssid?" ("+w.ssid+")":""} but hostapd isn't running on ${w.iface||"the AP interface"}`;
+  }
+  $("c-wifi").textContent = wt; $("c-wifi-dot").className = "dot "+wc; $("c-wifi-box").title = wtip;
+
+  let nt = "checking…", nc = "", ntip = "checking internet…";
+  if(i.online===true){
+    nt = "online"+(i.latency_ms!=null?" "+i.latency_ms+" ms":""); nc = i.dns===false ? "warn" : "ok";
+    ntip = `Internet reachable via ${i.via||"?"}`+(i.dns===false?", but DNS lookups fail":"");
+  } else if(i.online===false){
+    nt = "offline"; nc = "bad";
+    ntip = i.via ? `No internet (default route via ${i.via}, nothing answers)` : "No internet (no default route)";
+  }
+  $("c-net").textContent = nt; $("c-net-dot").className = "dot "+nc; $("c-net-box").title = ntip;
+  // the first status call only starts the probe; look again shortly instead of in 15 s
+  if(i.online==null && !renderNet.retried){ renderNet.retried = true; setTimeout(refresh, 3000); }
+}
+// Robot-wide switches. Status shows their state read-only; they are changed in Settings → Robot.
+// sta_t = the robot's link to the Unitree cloud (RemoteConnectionEnabled). The app calls a
+// connection through that link "STA-T" (remote), next to STA-L (same Wi-Fi) and AP (robot hotspot).
+const TOGGLES = {
+  internet: {label:"STA-T", on:"on", off:"off",
+    note:"Remote access through the Unitree cloud (the app's STA-T mode). When it is off the robot never "+
+         "connects to the cloud: the app lists it as offline, even on the same Wi-Fi, and can't reach it from "+
+         "outside your network. A fresh flash starts with it off.",
+    askOn:"Turn STA-T on?\n\nThe robot connects to the Unitree cloud: the app shows it online and can reach it from outside your local network.",
+    askOff:"Turn STA-T off?\n\nThe robot disconnects from the Unitree cloud: the app shows it offline and remote control stops. Your local network keeps working."},
+  ota: {label:"Allow Unitree OTA updates", on:"on", off:"off",
+    note:"Runs Unitree's update agent (ota_box), the same switch as the app's OTA toggle. While it is off "+
+         "the app can't install an update. The robot turns it off again at every boot.",
+    askOn:"Allow Unitree OTA updates?\n\nThe update agent starts and the Unitree app can install updates until the next reboot. An update can replace patched files (secondary development) and parts of a custom image.",
+    askOff:"Stop allowing Unitree OTA updates?\n\nThe update agent stops and the app can't install updates until it is allowed again."},
+};
+function toggleRowsHtml(t, edit){
+  if(!t || t.error) return "";
+  return Object.keys(TOGGLES).map(name=>{
+    const st = t[name], d = TOGGLES[name];
+    if(!st || !st.available) return "";
+    const on = !!st.on;
+    if(!edit) return `<dt>${d.label}</dt><dd class="${on?"ok":""}">${on ? d.on : d.off}</dd>`;
+    return `<dt>${d.label}</dt><dd style="font-family:var(--sans)"><span style="display:flex;align-items:center;gap:10px">`+
+      `<button class="sw sm${on?" on":""}" onclick="flipToggle('${name}',${!on})" aria-label="${d.label}"></button>`+
+      `<span>${on ? d.on : d.off}</span></span><div class="note" style="margin-top:4px;white-space:normal">${esc(d.note)}</div></dd>`;
+  }).join("");
+}
+async function flipToggle(name, on){
+  const d = TOGGLES[name];
+  if(!(await uiConfirm(on ? d.askOn : d.askOff, {title:d.label, ok: on ? "Turn on" : "Turn off", danger: name==="ota" && on}))) return;
+  try{
+    const r = await api("/api/toggle","POST",{name, on});
+    if(r.error) uiAlert(r.error);
+  }catch(e){ if(!(e instanceof AuthError)) uiAlert(e.message); }
+  refresh();
+}
+function aesRowHtml(k, edit){
+  // no key file = firmware whose pairing doesn't use one (e.g. Go2 1.1.11): no actions
+  if(!k || !k.present) return `<dt>AES key</dt><dd style="color:var(--muted)">not found</dd>`;
+  let txt = k.hex, cls = "";
+  if(k.error){ txt = (k.hex ? k.hex+" — " : "")+k.error; cls = "bad"; }
+  const val = `<div style="white-space:nowrap;word-break:keep-all;overflow-x:auto">${esc(txt)}</div>`;
+  if(!edit) return `<dt>AES key</dt><dd class="${cls}">${val}</dd>`;
+  return `<dt>AES key</dt><dd class="${cls}">`+val+
+    `<div style="display:flex;gap:6px;margin-top:6px;white-space:normal">`+
+    `<button onclick="openAesCloud()" style="padding:3px 10px;font-family:var(--sans)">Sync with cloud</button>`+
+    `<button onclick="openAes()" style="padding:3px 10px;font-family:var(--sans)">Change</button></div></dd>`;
+}
+function openAes(){
+  $("aesCur").textContent = (S && S.aes_key && S.aes_key.hex) || "not set";
+  $("aesIn").value = "";
+  $("aesMsg").textContent = "The current key is backed up first, and the app connection service restarts to load it.";
+  $("aesBtn").disabled = false;
+  $("aesModal").classList.add("on");
+  setTimeout(()=>$("aesIn").focus(), 30);
+}
+function closeAes(){ $("aesModal").classList.remove("on"); }
+function aesAuthMode(){
+  const tok = document.querySelector('input[name="aesAuth"]:checked').value === "token";
+  $("aesPwBox").style.display = tok ? "none" : ""; $("aesTokBox").style.display = tok ? "" : "none";
+  setTimeout(()=>(tok ? $("aesToken") : $("aesEmail")).focus(), 20);
+}
+function openAesCloud(){
+  $("aesCloudSn").textContent = (S && S.sn) || "?";
+  const off = S && S.net && S.net.internet && S.net.internet.online === false;
+  $("aesCloudOffline").style.display = off ? "" : "none";
+  $("aesPass").value = ""; $("aesToken").value = ""; $("aesCloudMsg").textContent = "";
+  $("aesCloudBtn").disabled = false;
+  $("aesCloudModal").classList.add("on");
+  aesAuthMode();
+}
+function closeAesCloud(){ $("aesCloudModal").classList.remove("on"); $("aesPass").value = ""; $("aesToken").value = ""; }
+async function syncAesKey(){
+  const tok = document.querySelector('input[name="aesAuth"]:checked').value === "token";
+  const body = {action:"cloud", confirm:true, region:$("aesRegion").value};
+  if(tok){ body.token = $("aesToken").value.trim(); if(!body.token){ $("aesCloudMsg").innerHTML = `<span class="bad">paste a token</span>`; return; } }
+  else{
+    body.email = $("aesEmail").value.trim(); body.password = $("aesPass").value;
+    if(!body.email || !body.password){ $("aesCloudMsg").innerHTML = `<span class="bad">enter e-mail and password</span>`; return; }
+  }
+  $("aesCloudBtn").disabled = true; $("aesCloudMsg").textContent = "contacting the Unitree cloud…";
+  try{
+    const r = await api("/api/aes_key","POST",body);
+    if(r.error){ $("aesCloudMsg").innerHTML = `<span class="bad">${esc(r.error)}</span>`; $("aesCloudBtn").disabled = false; return; }
+    const c = r.cloud || {};
+    $("aesCloudMsg").innerHTML = r.unchanged
+      ? `<span class="ok">✓ already in sync: <span class="mono">${esc(r.hex)}</span></span>`
+      : `<span class="ok">✓ set to the cloud key <span class="mono">${esc(r.hex)}</span></span>`+
+        (c.alias ? ` (${esc(c.alias)}, ${esc(c.region)})` : "")+
+        (r.backup ? ` — previous key saved as <span class="mono">${esc(r.backup)}</span>` : "");
+    $("aesPass").value = ""; $("aesToken").value = "";
+    refresh();
+    setTimeout(closeAesCloud, 2200);
+  }catch(e){ if(!(e instanceof AuthError)) $("aesCloudMsg").innerHTML = `<span class="bad">${esc(e.message)}</span>`; $("aesCloudBtn").disabled = false; }
+}
+async function setAesKey(){
+  const key = $("aesIn").value.trim().replace(/[\s:-]/g,"").replace(/^0x/i,"").toLowerCase();
+  if(!/^[0-9a-f]{32}$/.test(key)){ $("aesMsg").innerHTML = `<span class="bad">enter exactly 32 hex characters (16 bytes)</span>`; return; }
+  const cur = S && S.aes_key && S.aes_key.hex;
+  if(cur === key){ $("aesMsg").innerHTML = `<span class="ok">the robot already has this key</span>`; return; }
+  $("aesBtn").disabled = true;
+  try{
+    const r = await api("/api/aes_key","POST",{key, confirm:true});
+    if(r.error){ $("aesMsg").innerHTML = `<span class="bad">${esc(r.error)}</span>`; $("aesBtn").disabled = false; return; }
+    $("aesMsg").innerHTML = `<span class="ok">✓ set to <span class="mono">${esc(r.hex)}</span></span>`+
+      (r.backup ? ` — previous key saved as <span class="mono">${esc(r.backup)}</span>` : "");
+    $("aesCur").textContent = r.hex;
+    refresh();
+    setTimeout(closeAes, 1400);
+  }catch(e){ if(!(e instanceof AuthError)) $("aesMsg").innerHTML = `<span class="bad">${esc(e.message)}</span>`; $("aesBtn").disabled = false; }
+}
+// Reboot-type actions release the motors: make the user put the robot down first.
+function postureOpts(){
+  const hum = !!(S && /^(G1|R1|H1|H2)/i.test(S.platform||""));
+  return hum
+    ? {text:"Put the robot on its hoist or lay it down first. It reboots and the motors release, so a standing robot falls.",
+       check:"The robot is on its hoist or lying down"}
+    : {text:"Lay the dog down first (Lie Down, or Damp, in the Unitree app or on the remote). It reboots and the motors release, so a standing dog drops.",
+       check:"The dog is lying down on the ground"};
+}
+
 function renderStatus(s){
   S = s;
   if(s.version){ $("c-ver").textContent = "v"+s.version; }
@@ -643,6 +877,7 @@ function renderStatus(s){
   const sd = s.secdev||{};
   $("c-sd").textContent = "sec dev " + onOff(sd.on) + (sd.pending ? " · power-cycle" : "");
   $("c-sd-dot").className = "dot " + (sd.pending ? "warn" : onCls(sd.on));
+  renderNet(s.net);
 
   const sb = s.secure_boot;
   $("kv-robot").innerHTML = kv([
@@ -652,7 +887,7 @@ function renderStatus(s){
     ["Secure boot", secureBootText(sb, s.loader_magic)],
     ["Secondary dev", onOff(sd.on) + (sd.pending ? ", power-cycle required" : ""), sd.pending ? "warn" : onCls(sd.on)],
     s.identity_error ? ["Identity", s.identity_error, "bad"] : ["Identity from", "/dev/uni_sec"],
-  ]);
+  ]) + aesRowHtml(s.aes_key) + toggleRowsHtml(s.toggles);  // read-only; edit in Settings
   const y = s.system||{};
   const dtdd = (k,v)=>`<dt>${k}</dt><dd>${v}</dd>`;
   const usg = (used,total)=>{
@@ -700,9 +935,14 @@ function renderSecdev(sd, probed){
   else note = sd.package ? "Switching on installs the "+S.platform+" "+sd.package.version+" package and keeps a backup of the originals."
                          : (sd.unsupported || "No package matches this firmware.") + " It can't be switched on.";
   $("swnote").textContent = note;
-  $("checks").innerHTML = (sd.checks||[]).map(c=>
-    `<li><i class="dot ${c.state==="dim"?"":c.state}"></i><span class="lb">${esc(c.label)}</span>`+
-    `<span class="val ${c.state}">${esc(c.value)}</span>${c.note?`<span class="nt">${esc(c.note)}</span>`:""}</li>`).join("");
+  $("checks").innerHTML = (sd.checks||[]).map(c=>{
+    const rowBtn = c.label===WIRE
+      ? ` <button class="ghost rowprobe${probing?" spin":""}" title="sample rt/lowcmd now (3 s)" onclick="probe()" style="padding:0 2px;vertical-align:middle"${probing?" disabled":""}><svg class="i"><use href="#i-refresh"/></svg></button>`
+      : "";
+    const note = c.label===WIRE && c.value==="not probed" ? "press ↻ to sample it" : c.note;
+    return `<li><i class="dot ${c.state==="dim"?"":c.state}"></i><span class="lb">${esc(c.label)}</span>`+
+      `<span class="val ${c.state}">${esc(c.value)}${rowBtn}</span>${note?`<span class="nt">${esc(note)}</span>`:""}</li>`;
+  }).join("");
   renderAir(sd);
 }
 function renderAir(sd){
@@ -733,11 +973,16 @@ function renderAir(sd){
     `<li><i class="dot ok"></i><span class="lb">${esc(m.name)}</span>`+
     `<span class="val">v${esc(m.version)}</span><span class="nt">${fmtBytes(m.bytes)}</span></li>`).join("");
 }
+let probing = false;
 async function probe(){
-  const b = $("probeBtn"); b.classList.add("spin"); b.disabled = true;
+  if(probing) return;
+  probing = true;
+  const spinners = [$("probeBtn"), ...document.querySelectorAll(".rowprobe")];
+  spinners.forEach(b=>{ b.classList.add("spin"); b.disabled = true; });
   try{ renderSecdev(await api("/api/secdev?probe=1"), true); err(""); }
   catch(e){ if(!(e instanceof AuthError)) err(e.message); }
-  b.classList.remove("spin"); b.disabled = false;
+  probing = false;
+  [$("probeBtn"), ...document.querySelectorAll(".rowprobe")].forEach(b=>{ b.classList.remove("spin"); b.disabled = false; });
 }
 let pending = null;
 function askToggle(){
@@ -802,6 +1047,11 @@ function uiConfirm(msg, opts){
     $("dlgCancel").style.display = "";
     $("dlgOk").textContent = opts.ok || "OK";
     $("dlgOk").className = opts.danger ? "danger" : "primary";
+    // opts.check: a statement the user must tick before OK is enabled
+    $("dlgCheckWrap").style.display = opts.check ? "flex" : "none";
+    $("dlgCheck").checked = false;
+    $("dlgCheckText").textContent = opts.check || "";
+    $("dlgOk").disabled = !!opts.check;
     $("dlg").classList.add("on");
     setTimeout(()=>$("dlgOk").focus(), 30);
   });
@@ -812,6 +1062,7 @@ function uiAlert(msg, title){
     _dlgResolve = res;
     $("dlgTitle").textContent = title || "Notice";
     $("dlgMsg").textContent = msg;
+    $("dlgCheckWrap").style.display = "none"; $("dlgOk").disabled = false;
     $("dlgCancel").style.display = "none";
     $("dlgOk").textContent = "OK";
     $("dlgOk").className = "primary";
@@ -820,8 +1071,8 @@ function uiAlert(msg, title){
   });
 }
 document.addEventListener("keydown", e=>{
-  if(e.key==="Escape"){ $("pcModal").classList.remove("on"); if(_dlgResolve) dlgResolve(false); }
-  else if(e.key==="Enter" && _dlgResolve && $("dlg").classList.contains("on")){ dlgResolve(true); }
+  if(e.key==="Escape"){ $("pcModal").classList.remove("on"); closeAes(); closeAesCloud(); if(_dlgResolve) dlgResolve(false); }
+  else if(e.key==="Enter" && _dlgResolve && $("dlg").classList.contains("on") && !$("dlgOk").disabled){ dlgResolve(true); }
 });
 let polling = null, busy = false;
 function setBusy(on){
@@ -880,7 +1131,7 @@ function bkRow(f, p7busy, built){
   const isP7 = f.area==="rootfs";
   let btn;
   if(f.present){
-    btn = `<a class="dlbtn" href="/api/backup/file/${encodeURIComponent(f.file)}" download>Download</a>`;
+    btn = `<a class="dlbtn" href="/api/backup/file/${encodeURIComponent(f.file)}" download>Download to PC</a>`;
   } else {
     const lbl = isP7 ? (p7busy ? "dumping…" : "not imaged") : "baking…";
     btn = `<span class="dlbtn off">${lbl}</span>`;
@@ -992,9 +1243,10 @@ function fmtMMSS(s){ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+":"+St
 let p7Tick=null, p7Ping=null;
 async function backupP7(){
   const est = (BK && BK.p7 && BK.p7.est_secs) || 240;
-  if(!(await uiConfirm("Back up p7 (rootfs)?\n\nThe robot reboots once and is offline for about "+fmtMMSS(est)+" while it images itself. Don't power it off — it comes back on its own and the image appears here to download.", {ok:"Back up", title:"Back up p7"}))) return;
+  const po = postureOpts();
+  if(!(await uiConfirm(po.text+"\n\nBack up p7 (rootfs)? The robot reboots once and is offline for about "+fmtMMSS(est)+" while it images itself. Don't power it off — it comes back on its own and the image appears here to download.", {ok:"Back up", title:"Back up p7", check:po.check}))) return;
   try{
-    const r = await api("/api/backup","POST",{action:"backup_p7",confirm:true});
+    const r = await api("/api/backup","POST",{action:"backup_p7",confirm:true,posture_ok:true});
     if(r.error){ uiAlert(r.error); return; }
     if(r.rebooting){
       const prev = parseInt(localStorage.getItem("p7dumpTotal")||"0",10)||0;
@@ -1068,7 +1320,10 @@ async function flashGo(dry){
   const f = $("flashFile").files[0];
   if(!f){ $("flashMsg").innerHTML = `<span class="bad">choose an .img.gz first</span>`; return; }
   const poff = $("flashPoff") ? $("flashPoff").checked : true;
-  if(!dry && !(await uiConfirm(`Flash "${f.name}" to p7 (rootfs)?\n\nIt overwrites the running system${poff?", then powers the robot OFF — it settles to the ground and stays down; turn it back on when the status LED stops blinking":" and reboots into the new image"}. Make sure you have a backup — a failed write needs USB (maskrom) recovery.`, {danger:true, ok:"Flash", title:"Flash p7"}))) return;
+  const po = postureOpts();
+  if(dry){
+    if(!(await uiConfirm(po.text+`\n\nDry run: "${f.name}" is uploaded and decompressed in the reboot handler, nothing is written to p7, then the robot reboots.`, {ok:"Dry run", title:"Flash dry run", check:po.check}))) return;
+  } else if(!(await uiConfirm(po.text+`\n\nFlash "${f.name}" to p7 (rootfs)? It overwrites the running system${poff?", then powers the robot OFF and it stays off; turn it back on when the status LED stops blinking":" and reboots into the new image"}. Make sure you have a backup — a failed write needs USB (maskrom) recovery.`, {danger:true, ok:"Flash", title:"Flash p7", check:po.check}))) return;
   try{
     setFlashBar(0);
     const up = await flashUploadFile(f);
@@ -1086,7 +1341,7 @@ async function flashGo(dry){
     }
     const lbl = v.label ? ` "${esc(v.label)}"` : "";
     $("flashMsg").innerHTML = `<span class="${force?'warn':'ok'}">image ${force?'accepted (label override)':'OK'} — ext4${lbl}, ${fmtBytes(v.fs_bytes)}</span> — ${dry?"starting dry-run…":"flashing…"}`;
-    const r = await api("/api/flash","POST",{action:"flash",mode:dry?"dry":"real",confirm:dry?true:"FLASH",poweroff:poff,force});
+    const r = await api("/api/flash","POST",{action:"flash",mode:dry?"dry":"real",confirm:dry?true:"FLASH",poweroff:poff,force,posture_ok:true});
     if(r.error){ $("flashMsg").innerHTML = `<span class="bad">${esc(r.error)}</span>`; return; }
     if(r.rebooting){ startFlashCountdown(flashEst(v.fs_bytes, dry), dry, r.poweroff); }
   }catch(e){ if(!(e instanceof AuthError)) $("flashMsg").innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
@@ -1154,24 +1409,22 @@ async function loadMcu(refresh){
   const opts = vers.map(v=>{
     const isInst = inst && v.version===inst;
     const sel = v.default || isInst ? " selected" : "";
-    return `<option value="${esc(v.version)}"${sel}>${esc(v.label||v.version)}${isInst?" — installed":""}</option>`;
+    return `<option value="${esc(v.version)}"${sel}>${esc(v.version)}${isInst?" (installed)":""}</option>`;
   }).join("");
   let h = "";
-  if(inst) h += `<p class="note" style="margin-top:0">Installed (per package manifest): <b class="mono">${esc(inst)}</b> — the MCU has no version query of its own, so this is the OTA-tracked module version.</p>`;
   h += `<div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">`+
-    `<label class="note" for="mcuVer">Firmware version</label>`+
+    `<label class="note" for="mcuVer">Version</label>`+
     `<select id="mcuVer" style="min-width:230px">${opts}</select>`+
     `<a href="#" class="note" title="re-list the versions in the Yandex folder" onclick="loadMcu(true);return false">↻ refresh</a>`+
     `<span class="note" id="mcuMsg"></span>`+
     `<button class="primary" style="margin-left:auto" id="mcuBtn" ${(noDev||noFolder||busy)?"disabled":""} onclick="mcuGo()">Update MCU</button></div>`;
   if(noDev) h += `<p class="bad" style="margin-top:10px">MCU serial device <span class="mono">${dev}</span> is not present — flashing isn't possible from here.</p>`;
   if(noFolder) h += `<p class="warn" style="margin-top:10px">No Yandex folder link set yet — add it to <span class="mono">assets/manifests/Go2.main_mcu.json</span> so the chosen version can download.</p>`;
-  else if(d.source!=="yandex") h += `<p class="note" style="margin-top:10px">Catalog not found in the folder yet — upload <span class="mono">index.json</span> + <span class="mono">main_mcu_&lt;ver&gt;.zip</span> to the Go2 Yandex folder under <span class="mono">firmware/main_mcu/</span>. (Showing the built-in list meanwhile.)</p>`;
   $("mcuBody").innerHTML = h;
   $("mcuHelp").innerHTML = `<details class="help"><summary>How the MCU update works</summary><p class="note" style="margin-top:8px">`+
-    `The main MCU is the motor / power controller on the robot's internal bus (<span class="mono">${dev}</span>). `+
-    `The tool downloads the chosen firmware, stops the motion services, runs Unitree's <span class="mono">McuBoot start_Mcu_Upgrade</span>, then cleans up. `+
-    `<b>Keep the robot still and powered</b> during the flash, and <b>power-cycle afterwards</b> to boot the new firmware. (catalog source: ${esc(d.source||"local")})</p></details>`;
+    `Flashes the motor / power controller (<span class="mono">${dev}</span>) with Unitree's McuBoot. Go2 firmware 1.1.1+. `+
+    `Keep the robot still and powered, then power-cycle it. The installed version is the one the firmware package records; the MCU can't report its own. `+
+    `<span style="opacity:.7">(catalog: ${d.source==="yandex"?"Yandex folder":"built-in, index.json not in the folder yet"})</span></p></details>`;
 }
 async function mcuGo(){
   if(busy) return;
@@ -1217,6 +1470,9 @@ function renderSettings(s){
     ? `Runs this page as a systemd service on port ${w.port||"?"}, started at every boot.`
     : `Runs this page as a systemd service, started at every boot. Right now it was started by hand on port ${s.port}.`;
   if(s.version) $("upd-cur").textContent = "v"+s.version;
+  const rs = aesRowHtml(s.aes_key, true) + toggleRowsHtml(s.toggles, true);
+  $("kv-robotset").innerHTML = rs;
+  $("robotset-panel").style.display = rs ? "" : "none";
 }
 async function updateCheck(){
   const note = $("upd-note"); note.className="note"; note.textContent = "checking GitHub…";
