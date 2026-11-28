@@ -376,6 +376,23 @@ def _shutdown_script(mode, target_dev, stage_dev, image, cores=4, use_pigz=False
     fin_word = "powering off" if poff else "rebooting"
     fin_cmd = "poweroff" if poff else "reboot"
     fin_sysrq = "o" if poff else "b"
+    # a plain poweroff only halts the SoC (the battery keeps the robot powered):
+    # first switch the battery off through the MCU with the frames arm() left in
+    # /bmsoff (one 84-byte frame per write, ~4 ms apart, like basic_service)
+    bms_block = """# switch the battery off through the MCU (BMS off); power drops within ~2 s
+if [ -d /bmsoff ] && [ -e /dev/GBUNICH7 ]; then
+  log "battery off through the MCU"
+  $BB stty -F /dev/GBUNICH7 3000000 raw -echo -hupcl 2>/dev/null
+  exec 3>/dev/GBUNICH7
+  n=0
+  while [ $n -lt 400 ]; do
+    for f in /bmsoff/*.bin; do $BB cat "$f" >&3; $BB usleep 4000; done
+    n=$(($n + 1))
+  done
+  exec 3>&-
+  log "battery still on after the BMS-off frames; plain poweroff"
+fi
+""" if poff else ""
     return f"""#!/bin/busybox sh
 # flash/backup handler: runs as PID1 in the shutdown ramfs (real root unmounted).
 BB=/bin/busybox
@@ -466,7 +483,7 @@ if [ "{dbg}" = "1" ]; then log "debug: holding in pivot {grace}s (nc :2323 up); 
 log "=== handler done; {fin_word} ==="
 $BB umount /stage 2>/dev/null
 $BB sync
-$BB {fin_cmd} -f 2>/dev/null
+{bms_block}$BB {fin_cmd} -f 2>/dev/null
 $BB echo {fin_sysrq} > /proc/sysrq-trigger 2>/dev/null
 while : ; do $BB sleep 5; done
 """
@@ -537,6 +554,23 @@ def arm(mode="dry", image_name=STAGE_IMG, log=None, debug=False, require_rootfs=
         dst = RAMFS + src
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copy2(src, dst)
+    # "poweroff" alone only halts the SoC; the battery keeps the robot powered.
+    # For a real power-off the pivot sends the BMS-off command through the MCU,
+    # so detect the battery type now (Python is still here) and leave its frames.
+    bms_kind = None
+    if final_action == "poweroff":
+        try:
+            from features import bms
+            bms_kind = bms.detect()
+            if bms_kind:
+                bms.write_frames(os.path.join(RAMFS, "bmsoff"), bms_kind)
+            if log:
+                log(f"battery: {bms_kind} — the pivot switches it off through the MCU" if bms_kind
+                    else "battery type not detected — the pivot falls back to a SoC poweroff")
+        except Exception as e:                 # never block a flash on this
+            bms_kind = None
+            if log:
+                log(f"battery off unavailable ({e}); falling back to a SoC poweroff")
     script = _shutdown_script(mode, tgt["dev"], stage_dev, image_name,
                               cores=cores, use_pigz=bool(pigz), debug=debug,
                               net_if=net_if or "None", net_cidr=net_cidr or "None",
@@ -551,7 +585,7 @@ def arm(mode="dry", image_name=STAGE_IMG, log=None, debug=False, require_rootfs=
     plan = {"mode": mode, "image": image_name, "target": tgt["dev"],
             "stage": stage_dev, "target_bytes": tgt["part_size"],
             "compressor": "pigz" if pigz else "gzip", "cores": cores,
-            "debug": bool(debug)}
+            "debug": bool(debug), "final": final_action, "battery_off": bms_kind}
     if mode == "backup":
         plan["dest"] = f"p8:/{BK_SUBDIR}/{P7_BK_FILE}"
     if mode in ("dry", "real"):

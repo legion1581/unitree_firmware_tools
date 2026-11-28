@@ -1328,7 +1328,7 @@ async function loadFlash(){
   h += `<div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">`+
        `<input type="file" id="flashFile" accept=".gz,.img">`+
        `<span class="note" id="flashMsg"></span>`+
-       `<label class="note" title="power the robot off when the flash finishes, so it settles to the ground and stays down instead of rebooting back into motion" style="margin-left:auto;display:flex;align-items:center;gap:6px"><input type="checkbox" id="flashPoff" checked> power off when done</label>`+
+       `<label class="note" title="switch the robot off at the battery when the flash finishes, so it stays down instead of rebooting back into motion" style="margin-left:auto;display:flex;align-items:center;gap:6px"><input type="checkbox" id="flashPoff" checked> power off when done</label>`+
        `<button class="primary" onclick="flashGo(false)">Flash rootfs</button></div>`+
        `<div style="height:6px;background:var(--sunken);border-radius:4px;margin:10px 0;display:none" id="flashBar"><div style="height:100%;width:0;background:var(--accent);border-radius:4px;transition:width .3s" id="flashBarIn"></div></div>`;
   $("flashBody").innerHTML = h;
@@ -1353,7 +1353,7 @@ async function flashGo(dry){
   const po = postureOpts();
   if(dry){
     if(!(await uiConfirm(po.text+`\n\nDry run: "${f.name}" is uploaded and decompressed in the reboot handler, nothing is written to p7, then the robot reboots.`, {ok:"Dry run", title:"Flash dry run", check:po.check}))) return;
-  } else if(!(await uiConfirm(po.text+`\n\nFlash "${f.name}" to p7 (rootfs)? It overwrites the running system${poff?", then powers the robot OFF and it stays off; turn it back on when the status LED stops blinking":" and reboots into the new image"}. Make sure you have a backup — a failed write needs USB (maskrom) recovery.`, {danger:true, ok:"Flash rootfs", title:"Flash rootfs (p7)", check:po.check}))) return;
+  } else if(!(await uiConfirm(po.text+`\n\nFlash "${f.name}" to p7 (rootfs)? It overwrites the running system${poff?", then switches the robot off at the battery; turn it back on with the battery's power button":" and reboots into the new image"}. Make sure you have a backup — a failed write needs USB (maskrom) recovery.`, {danger:true, ok:"Flash rootfs", title:"Flash rootfs (p7)", check:po.check}))) return;
   try{
     setFlashBar(0);
     const up = await flashUploadFile(f);
@@ -1393,7 +1393,7 @@ function flashEst(fsBytes, dry){
 function startFlashCountdown(total, dry, poweroff){
   clearInterval(flashTick); clearInterval(flashPing);
   const t0 = Date.now();
-  const sub = poweroff ? "writing p7, then the robot powers OFF — turn it back on manually when done"
+  const sub = poweroff ? "writing p7, then the robot switches off at the battery — turn it back on with the battery button"
                        : "the robot reboots itself and is offline — it comes back on its own";
   $("flashBody").innerHTML =
     `<div class="panel" style="margin:0"><div class="hd"><h3>${dry?"Dry-run on p7…":"Flashing p7 (rootfs)…"}</h3>`+
@@ -1401,7 +1401,7 @@ function startFlashCountdown(total, dry, poweroff){
     `<p class="bad" style="margin-top:0;font-weight:600">⚠ Do NOT cut power while this runs. Interrupting a rootfs write can brick it (USB maskrom recovery needed).</p>`+
     `<div id="flashCd" style="font:28px/1.1 var(--mono);text-align:center;margin:8px 0">–:–</div>`+
     `<div style="height:8px;background:var(--sunken);border-radius:5px;overflow:hidden"><div id="flashCdBar" style="height:100%;width:0;background:var(--accent);transition:width .4s"></div></div>`+
-    `<p class="note" id="flashCdNote" style="margin-top:12px">${dry?"This writes nothing to p7.":(poweroff?"When the bar reaches the end the write is done and the robot powers itself off (status LED stops) — it settles to the ground and stays down. Power it back on when you're ready.":"The robot boots into the new rootfs; this page reconnects by itself when it's back.")} The full result is in the flash log on p8.</p></div></div>`;
+    `<p class="note" id="flashCdNote" style="margin-top:12px">${dry?"This writes nothing to p7.":(poweroff?"When the bar reaches the end the write is done and the robot switches itself off at the battery — it goes fully dark and stays down. Turn it back on with the battery's power button when you're ready.":"The robot boots into the new rootfs; this page reconnects by itself when it's back.")} The full result is in the flash log on p8.</p></div></div>`;
   const tick = ()=>{
     const el=(Date.now()-t0)/1000, rem=total-el;
     $("flashCdBar").style.width = Math.min(98, 100*el/total).toFixed(1)+"%";
