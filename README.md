@@ -1,6 +1,6 @@
 # Unitree Firmware Tools
 
-![version](https://img.shields.io/badge/version-2.1.33-blue)
+![version](https://img.shields.io/badge/version-2.1.34-blue)
 ![Go2](https://img.shields.io/badge/Go2-1.1.1--1.1.15-brightgreen)
 ![G1](https://img.shields.io/badge/G1-1.4.0--1.5.6-brightgreen)
 ![R1](https://img.shields.io/badge/R1-1.4.2-brightgreen)
@@ -48,6 +48,8 @@ If nothing matches, it refuses rather than guesses.
 - **Backup & Flash** (Go2, R1) — image the loader and p1–p7 into a store on p8 and download them at
   full LAN speed, then reflash the rootfs (p7) from a `.img.gz`. The write happens at shutdown with
   the root unmounted; **dry-run by default**, and a real write needs a typed confirmation — back up first.
+  When it's done a Go2 switches itself off at the battery, its LED blinking purple (flash) or cyan
+  (backup) meanwhile; other robots reboot.
 - **⚠️ Lay the robot down first** — a p7 backup or a flash reboots the robot and releases the motors.
   The tool makes you confirm the dog is down (or a humanoid is on its hoist) before it starts.
 - **AES / pairing key** (Overview → Robot) — view and set the Bluetooth/app-pairing key. A reflash

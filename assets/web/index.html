@@ -418,8 +418,8 @@
       written. The store contains the loader and p1–p6, plus <span class="mono">p7_rootfs</span>; <b>p8 itself is not
       backed up.</b> <span class="mono">uni</span> holds this robot's identity, so keep it safe. The p7 image uses
       <span class="mono">e2image</span>+gzip (used blocks only), and <b>p7 needs a reboot</b> because it is the running
-      root. Each partition has a ↻ to re-image it; p7's ↻ images it during a reboot (~3 min), then switches the robot off
-      at the battery — turn it back on and the new image appears here.</span></span></h3><span class="sub">images kept on p8 · download them to your computer</span></div>
+      root. Each partition has a ↻ to re-image it; p7's ↻ images it during a reboot (~3 min); a Go2 then switches itself
+      off at the battery (turn it back on), other robots reboot — then the new image appears here.</span></span></h3><span class="sub">images kept on p8 · download them to your computer</span></div>
     <div class="bd" id="bkBody"><p class="note">loading…</p></div>
   </div>
 
@@ -887,6 +887,9 @@ async function setAesKey(){
     setTimeout(closeAes, 1400);
   }catch(e){ if(!(e instanceof AuthError)) $("aesMsg").innerHTML = `<span class="bad">${esc(e.message)}</span>`; $("aesBtn").disabled = false; }
 }
+// Only a Go2 can switch itself off at the end of a flash/backup (battery off through
+// its MCU); other robots reboot instead.
+const isGo2 = ()=> !!(S && S.platform==="Go2");
 // Reboot-type actions release the motors: make the user put the robot down first.
 function postureOpts(){
   const hum = !!(S && /^(G1|R1|H1|H2)/i.test(S.platform||""));
@@ -1274,7 +1277,7 @@ async function backupP7(){
   // re-imaging replaces the existing p7 backup: say so (size + date) before the user confirms
   const old = BK && BK.p7 && BK.p7.present ? BK.p7 : null;
   const replace = old ? `\n\n⚠️ This replaces the existing p7 backup (${fmtBytes(old.bytes)}, made ${new Date(old.mtime*1000).toLocaleString()}). Download it first if you want to keep it.` : "";
-  if(!(await uiConfirm(po.text+"\n\nBack up p7 (rootfs)? The robot reboots and is offline for about "+fmtMMSS(est)+" while it images itself, then switches off at the battery. Turn it back on with the battery's power button; the image then appears here to download."+replace, {ok: old ? "Back up & replace" : "Back up", title:"Back up p7", check:po.check}))) return;
+  if(!(await uiConfirm(po.text+"\n\nBack up p7 (rootfs)? The robot reboots and is offline for about "+fmtMMSS(est)+" while it images itself, "+(isGo2() ? "then switches off at the battery. Turn it back on with the battery's power button; the image then appears here to download." : "then reboots by itself and the image appears here to download.")+replace, {ok: old ? "Back up & replace" : "Back up", title:"Back up p7", check:po.check}))) return;
   try{
     const r = await api("/api/backup","POST",{action:"backup_p7",confirm:true,posture_ok:true});
     if(r.error){ uiAlert(r.error); return; }
@@ -1329,7 +1332,8 @@ async function loadFlash(){
   h += `<div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">`+
        `<input type="file" id="flashFile" accept=".gz,.img">`+
        `<span class="note" id="flashMsg"></span>`+
-       `<label class="note" title="switch the robot off at the battery when the flash finishes, so it stays down instead of rebooting back into motion" style="margin-left:auto;display:flex;align-items:center;gap:6px"><input type="checkbox" id="flashPoff" checked> power off when done</label>`+
+       (isGo2() ? `<label class="note" title="switch the robot off at the battery when the flash finishes, so it stays down instead of rebooting back into motion" style="margin-left:auto;display:flex;align-items:center;gap:6px"><input type="checkbox" id="flashPoff" checked> power off when done</label>`
+                : `<span style="margin-left:auto"></span>`)+
        `<button class="primary" onclick="flashGo(false)">Flash rootfs</button></div>`+
        `<div style="height:6px;background:var(--sunken);border-radius:4px;margin:10px 0;display:none" id="flashBar"><div style="height:100%;width:0;background:var(--accent);border-radius:4px;transition:width .3s" id="flashBarIn"></div></div>`;
   $("flashBody").innerHTML = h;
@@ -1350,7 +1354,7 @@ function flashUploadFile(f){
 async function flashGo(dry){
   const f = $("flashFile").files[0];
   if(!f){ $("flashMsg").innerHTML = `<span class="bad">choose an .img.gz first</span>`; return; }
-  const poff = $("flashPoff") ? $("flashPoff").checked : true;
+  const poff = $("flashPoff") ? $("flashPoff").checked : isGo2();
   const po = postureOpts();
   if(dry){
     if(!(await uiConfirm(po.text+`\n\nDry run: "${f.name}" is uploaded and decompressed in the reboot handler, nothing is written to p7, then the robot reboots.`, {ok:"Dry run", title:"Flash dry run", check:po.check}))) return;

@@ -606,7 +606,9 @@ class Handler(BaseHTTPRequestHandler):
             lines = []
             # like a flash, a p7 backup ends by switching the robot off at the battery
             # (it stays down instead of booting back into motion); poweroff=false reboots
-            poweroff = body.get("poweroff", True)
+            # only a Go2 can switch itself off (battery off through the MCU); on G1/R1
+            # a poweroff just halts the SoC while the battery keeps the board powered
+            poweroff = bool(body.get("poweroff", True)) and self.robot.platform == "Go2"
             final = "poweroff" if poweroff else "reboot"
             try:
                 plan = flash.arm(mode="backup", log=lines.append,
@@ -711,7 +713,8 @@ class Handler(BaseHTTPRequestHandler):
             # A real flash powers OFF when done (default) so the dog settles to the
             # ground as the motors de-energize and stays down — safer than rebooting
             # straight back into motion. Dry-runs reboot (they write nothing).
-            poweroff = mode == "real" and body.get("poweroff", True)
+            poweroff = mode == "real" and bool(body.get("poweroff", True)) \
+                and self.robot.platform == "Go2"           # see backup_p7: Go2 only
             final = "poweroff" if poweroff else "reboot"
             try:
                 plan = flash.arm(mode=mode, image_name=body.get("image", flash.STAGE_IMG),

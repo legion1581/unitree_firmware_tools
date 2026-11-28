@@ -582,8 +582,11 @@ def arm(mode="dry", image_name=STAGE_IMG, log=None, debug=False, require_rootfs=
     # so detect the battery type now (Python is still here) and leave its frames.
     bms_kind = None
     if final_action == "poweroff" and not mcu:
+        # without the MCU a poweroff only halts the SoC and the battery keeps the
+        # board powered: reboot instead
+        final_action = "reboot"
         if log:
-            log("no MCU control on this platform — poweroff halts the SoC only")
+            log("no MCU control on this platform — rebooting at the end instead of powering off")
     elif final_action == "poweroff":
         try:
             bms_kind = mcu_cmd.detect()
