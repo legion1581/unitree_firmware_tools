@@ -604,13 +604,18 @@ class Handler(BaseHTTPRequestHandler):
             if not body.get("posture_ok"):
                 return self._json({"error": POSTURE_ERROR}, 400)
             lines = []
+            # like a flash, a p7 backup ends by switching the robot off at the battery
+            # (it stays down instead of booting back into motion); poweroff=false reboots
+            poweroff = body.get("poweroff", True)
+            final = "poweroff" if poweroff else "reboot"
             try:
                 plan = flash.arm(mode="backup", log=lines.append,
-                                 debug=bool(body.get("debug")))
+                                 debug=bool(body.get("debug")), final_action=final)
             except (ValueError, IOError) as e:
                 return self._json({"error": str(e)}, 400)
-            _after_reply(lambda: subprocess.run(["systemctl", "reboot"]), delay=1.5)
-            return self._json({"ok": True, "rebooting": True, "plan": plan, "lines": lines})
+            _after_reply(lambda: subprocess.run(["systemctl", final]), delay=1.5)
+            return self._json({"ok": True, "rebooting": True, "poweroff": poweroff,
+                               "plan": plan, "lines": lines})
         if action == "wipe_p8":
             if body.get("confirm") != "WIPE P8":
                 return self._json({"error": "explicit WIPE P8 confirmation required"}, 400)

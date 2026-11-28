@@ -1168,7 +1168,7 @@ function bkRow(f, p7busy, built){
   // small per-partition re-image button
   let rb;
   if(isP7){
-    rb = `<button class="rbtn" title="Re-image p7 (reboots the robot once, ~3 min)" `+
+    rb = `<button class="rbtn" title="Re-image p7 (~3 min in a reboot, then the robot switches off)" `+
          `${(busy||p7busy)?"disabled":""} onclick="backupP7()">↻</button>`;
   } else {
     const dis = busy || !built;
@@ -1213,7 +1213,7 @@ async function loadBackup(){
          `<button class="danger" onclick="flashDisarm()">Disarm</button></p>`;
   } else {
     h += `<p class="note" style="margin-top:14px">Each partition has a ↻ re-image button. `+
-         `p7 (rootfs) is the running root, so its ↻ reboots the robot once (~3 min); when it's back, the image appears here to download.</p>`;
+         `p7 (rootfs) is the running root, so its ↻ images it during a reboot (~3 min) and then switches the robot off at the battery; turn it back on and the image appears here to download.</p>`;
   }
   h += `<div class="note" id="bkP7Msg" style="margin-top:8px"></div>`;
   $("bkBody").innerHTML = h;
@@ -1273,17 +1273,17 @@ let p7Tick=null, p7Ping=null;
 async function backupP7(){
   const est = (BK && BK.p7 && BK.p7.est_secs) || 240;
   const po = postureOpts();
-  if(!(await uiConfirm(po.text+"\n\nBack up p7 (rootfs)? The robot reboots once and is offline for about "+fmtMMSS(est)+" while it images itself. Don't power it off — it comes back on its own and the image appears here to download.", {ok:"Back up", title:"Back up p7", check:po.check}))) return;
+  if(!(await uiConfirm(po.text+"\n\nBack up p7 (rootfs)? The robot reboots and is offline for about "+fmtMMSS(est)+" while it images itself, then switches off at the battery. Turn it back on with the battery's power button; the image then appears here to download.", {ok:"Back up", title:"Back up p7", check:po.check}))) return;
   try{
     const r = await api("/api/backup","POST",{action:"backup_p7",confirm:true,posture_ok:true});
     if(r.error){ uiAlert(r.error); return; }
     if(r.rebooting){
       const prev = parseInt(localStorage.getItem("p7dumpTotal")||"0",10)||0;
-      startP7Countdown(Math.max(est, prev), (r.plan&&r.plan.dest)||"p8 store");
+      startP7Countdown(Math.max(est, prev), (r.plan&&r.plan.dest)||"p8 store", r.poweroff);
     }
   }catch(e){ if(!(e instanceof AuthError)) uiAlert(e.message); }
 }
-function startP7Countdown(total, dest){
+function startP7Countdown(total, dest, poweroff){
   clearInterval(p7Tick); clearInterval(p7Ping);
   const t0 = Date.now();
   $("bkBody").innerHTML =
@@ -1291,11 +1291,11 @@ function startP7Countdown(total, dest){
     `<span class="sub">the robot is offline while it backs up — don't power it off</span></div><div class="bd">`+
     `<div id="p7cd" style="font:28px/1.1 var(--mono);text-align:center;margin:8px 0">–:–</div>`+
     `<div style="height:8px;background:var(--sunken);border-radius:5px;overflow:hidden"><div id="p7bar" style="height:100%;width:0;background:var(--accent);transition:width .4s"></div></div>`+
-    `<p class="note" id="p7cdnote" style="margin-top:12px">The robot reboots and has no network until it's done — this page reconnects by itself.</p></div></div>`;
+    `<p class="note" id="p7cdnote" style="margin-top:12px">${poweroff ? "The robot reboots, images p7 with no network, then switches off at the battery. Turn it back on with the battery's power button — this page reconnects by itself." : "The robot reboots and has no network until it's done — this page reconnects by itself."}</p></div></div>`;
   const tick = ()=>{
     const el = (Date.now()-t0)/1000, rem = total-el;
     $("p7bar").style.width = Math.min(98, 100*el/total).toFixed(1)+"%";
-    $("p7cd").textContent = rem>0 ? "~"+fmtMMSS(rem)+" left" : "finishing up…";
+    $("p7cd").textContent = rem>0 ? "~"+fmtMMSS(rem)+" left" : (poweroff ? "finishing… then it switches off" : "finishing up…");
   };
   tick(); p7Tick = setInterval(tick, 1000);
   // detect the robot coming back: any HTTP answer (even 401) means it's up → reload
@@ -1304,9 +1304,9 @@ function startP7Countdown(total, dest){
       await fetch("/api/session", {cache:"no-store"});
       clearInterval(p7Tick); clearInterval(p7Ping);
       const total2 = Math.round((Date.now()-t0)/1000);
-      localStorage.setItem("p7dumpTotal", String(total2));
+      if(!poweroff) localStorage.setItem("p7dumpTotal", String(total2));   // a power-off run includes your button press
       $("p7bar").style.width = "100%"; $("p7cd").textContent = "back!";
-      $("p7cdnote").innerHTML = `<span class="ok">✓ Robot back after ${fmtMMSS(total2)}.</span> Reloading…`;
+      $("p7cdnote").innerHTML = `<span class="ok">✓ Robot back${poweroff?" (powered on)":" after "+fmtMMSS(total2)}.</span> Reloading…`;
       setTimeout(()=>location.reload(), 1000);
     }catch(_){ /* still down */ }
   }, 4000);
