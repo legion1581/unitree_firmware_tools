@@ -1,6 +1,6 @@
 # Unitree Firmware Tools
 
-![version](https://img.shields.io/badge/version-2.1.37-blue)
+![version](https://img.shields.io/badge/version-2.1.38-blue)
 ![Go2](https://img.shields.io/badge/Go2-1.1.1--1.1.15-brightgreen)
 ![G1](https://img.shields.io/badge/G1-1.4.0--1.5.6-brightgreen)
 ![R1](https://img.shields.io/badge/R1-1.4.2-brightgreen)
@@ -63,8 +63,6 @@ If nothing matches, it refuses rather than guesses.
 - **Services & Console** — start/stop any Unitree service, and a root shell in the browser.
 - **Sensor MCU flash** (Go2 1.1.1+) — flash the sensor MCU firmware.
 - **Offline install** — `./start.sh --cli --package <dir|zip>`.
-- **Bake a pairing key into an image** (Go2, on your Linux PC) — `tools/bake_aes_key.sh <rootfs.img[.gz]> <32-hex key>`
-  writes a new image with the robot's cloud AES key inside, so a stock `no_aes_key` image keeps working with the app.
 
 ## Run
 
