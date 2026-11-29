@@ -18,6 +18,7 @@ Login is by password (default "robolegion", change it under Settings); a session
 lasts one hour. See features/auth.py.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -27,6 +28,7 @@ import subprocess
 import threading
 import time
 import traceback
+import urllib.parse
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -651,6 +653,16 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         if n <= 0:
             return self._json({"error": "empty upload (no Content-Length)"}, 400)
+        name = urllib.parse.unquote(self.headers.get("X-Image-Name") or "")
+        fam_err = flash.family_error(name, self.robot.platform)
+        if fam_err:                     # refuse before writing anything to p8
+            left = n                    # (the web UI checks this before uploading;
+            while left > 0:             # drain so a curl client still gets the reply)
+                chunk = self.rfile.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                left -= len(chunk)
+            return self._json({"error": fam_err, "name_check": "family"}, 400)
         try:
             mp = flash._ensure_stage(rw=True)
         except Exception as e:
@@ -664,6 +676,8 @@ class Handler(BaseHTTPRequestHandler):
             subprocess.run(["sync"])
         path = os.path.join(mp, flash.STAGE_IMG)
         left = n
+        md5 = hashlib.md5()             # hashed while streaming: no second pass
+        md5_err = None
         try:
             with open(path, "wb") as f:
                 while left > 0:
@@ -671,15 +685,25 @@ class Handler(BaseHTTPRequestHandler):
                     if not chunk:
                         break
                     f.write(chunk)
+                    md5.update(chunk)
                     left -= len(chunk)
+            if not left:
+                md5_err = flash.md5_error(name, md5.hexdigest())
+                if md5_err:
+                    os.remove(path)     # never leave a corrupt image staged
             subprocess.run(["sync"])
         finally:
             flash._unmount_stage_if_ours()
         if left:
             return self._json({"error": f"short upload: {n - left} of {n} bytes "
                                f"(freed {freed} B from {flash.FACTORY_IMG})"}, 400)
+        tags = flash.name_tags(name)
+        if md5_err:
+            return self._json({"error": md5_err, "name_check": "md5",
+                               "md5": md5.hexdigest(), **tags}, 400)
         return self._json({"ok": True, "bytes": n, "name": flash.STAGE_IMG,
-                           "replaced_factory": freed})
+                           "replaced_factory": freed, "md5": md5.hexdigest(),
+                           "md5_verified": bool(tags["md5_tag"]), **tags})
 
     def _flash_action(self, body):
         action = body.get("action")

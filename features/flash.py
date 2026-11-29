@@ -22,6 +22,7 @@ never by number, matching the rest of the tool.
 """
 import gzip
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -181,6 +182,46 @@ def stage_info():
     finally:
         _unmount_stage_if_ours()
     return out
+
+
+# ---- image-name tags -----------------------------------------------------------
+# Release images are named <family>_<...>_v<rev>_<md5[:8]>.img.gz, e.g.
+# go2_1.1.15_edu_secdev_v1_b5995870.img.gz: the leading family must match the robot
+# and the 8-hex tag must match the start of the file's md5. Names without tags (a
+# p7 backup, a self-built image) are allowed; there is just nothing to check.
+FAMILIES = ("go2", "g1", "r1")
+_MD5_TAG = re.compile(r"_v(\d+)_([0-9a-f]{8})$", re.I)
+
+
+def name_tags(filename):
+    """{family, rev, md5_tag} parsed from an image file name (None where absent)."""
+    base = os.path.basename(filename or "").strip()
+    base = re.sub(r"\.gz$", "", base, flags=re.I)
+    base = re.sub(r"\.img$", "", base, flags=re.I)
+    base = re.sub(r"\s*\(\d+\)$", "", base)          # browser duplicate: "name (1)"
+    fam = base.split("_", 1)[0].lower()
+    m = _MD5_TAG.search(base)
+    return {"family": fam if fam in FAMILIES else None,
+            "rev": int(m.group(1)) if m else None,
+            "md5_tag": m.group(2).lower() if m else None}
+
+
+def family_error(filename, platform):
+    """Error text if the name says another robot family than `platform`, else None."""
+    fam = name_tags(filename)["family"]
+    if fam and platform and fam != platform.lower():
+        return (f"this image is for {fam.upper() if fam != 'go2' else 'Go2'}, "
+                f"but this robot is a {platform} — refusing to stage it")
+    return None
+
+
+def md5_error(filename, md5_hex):
+    """Error text if the name's md5 tag doesn't match the file's md5, else None."""
+    tag = name_tags(filename)["md5_tag"]
+    if tag and md5_hex and not md5_hex.lower().startswith(tag):
+        return (f"md5 mismatch: the name says {tag}, the uploaded file is {md5_hex[:8]} "
+                f"— the download is corrupt or the file was renamed")
+    return None
 
 
 # ---- verification -----------------------------------------------------------

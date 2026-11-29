@@ -1339,13 +1339,21 @@ async function loadFlash(){
        `<div style="height:6px;background:var(--sunken);border-radius:4px;margin:10px 0;display:none" id="flashBar"><div style="height:100%;width:0;background:var(--accent);border-radius:4px;transition:width .3s" id="flashBarIn"></div></div>`;
   $("flashBody").innerHTML = h;
   $("flashInfo").style.display = "";
-  $("flashTip").innerHTML = `Pick a rootfs <span class="mono">.img.gz</span> from your computer and flash it to <span class="mono">${esc(t.dev)}</span>. It's uploaded to the robot, then written during a reboot, and the robot boots into it (~3 min). <b>Back up first</b> — a failed write needs USB (maskrom) recovery.`;
+  $("flashTip").innerHTML = `Pick a rootfs <span class="mono">.img.gz</span> from your computer and flash it to <span class="mono">${esc(t.dev)}</span>. It's uploaded to the robot, then written during a reboot, and the robot boots into it (~3 min). <b>Back up first</b> — a failed write needs USB (maskrom) recovery.<br><br>Release images are named like <span class="mono">go2_1.1.15_edu_secdev_v1_b5995870.img.gz</span>: the robot family must match this robot, and the md5 is checked against the 8 characters before <span class="mono">.img.gz</span> while uploading.`;
 }
+// release names: <family>_<...>_v<rev>_<md5[:8]>.img.gz (mirrors flash.name_tags)
+function imageTags(name){
+  let b=(name||"").trim().replace(/\.gz$/i,"").replace(/\.img$/i,"").replace(/\s*\(\d+\)$/,"");
+  const fam=b.split("_")[0].toLowerCase(), m=b.match(/_v(\d+)_([0-9a-f]{8})$/i);
+  return {family:["go2","g1","r1"].includes(fam)?fam:null, rev:m?+m[1]:null, md5:m?m[2].toLowerCase():null};
+}
+const famName = f => f==="go2" ? "Go2" : f.toUpperCase();
 function setFlashBar(p){ const b=$("flashBar"); if(b){ b.style.display="block"; $("flashBarIn").style.width=p+"%"; } }
 function flashUploadFile(f){
   return new Promise(res=>{
     const xhr=new XMLHttpRequest(); xhr.open("POST","/api/flash/upload");
     xhr.setRequestHeader("Content-Type","application/octet-stream");
+    xhr.setRequestHeader("X-Image-Name", encodeURIComponent(f.name));
     xhr.upload.onprogress=e=>{ if(e.lengthComputable){ setFlashBar((100*e.loaded/e.total).toFixed(1)); $("flashMsg").textContent="uploading "+fmtBytes(e.loaded)+" / "+fmtBytes(e.total); } };
     xhr.onload=()=>{ try{ res(JSON.parse(xhr.responseText)); }catch(_){ res({ok:false,error:"upload failed ("+xhr.status+")"}); } };
     xhr.onerror=()=>res({ok:false,error:"upload error"});
@@ -1355,16 +1363,23 @@ function flashUploadFile(f){
 async function flashGo(dry){
   const f = $("flashFile").files[0];
   if(!f){ $("flashMsg").innerHTML = `<span class="bad">choose an .img.gz first</span>`; return; }
+  const tg = imageTags(f.name), plat = (S && S.platform) || "";
+  if(tg.family && plat && tg.family !== plat.toLowerCase()){
+    $("flashMsg").innerHTML = `<span class="bad">"${esc(f.name)}" is a ${famName(tg.family)} image, but this robot is a ${esc(plat)} — pick the right image</span>`; return;
+  }
+  const nameNote = "\n\nName check: " + (tg.family ? `${famName(tg.family)} image ✓` : "no robot family in the name")
+    + (tg.md5 ? `, md5 ${tg.md5} is verified while uploading.` : ", no md5 tag in the name, so the download can't be checked.");
   const poff = $("flashPoff") ? $("flashPoff").checked : isGo2();
   const po = postureOpts();
   if(dry){
-    if(!(await uiConfirm(po.text+`\n\nDry run: "${f.name}" is uploaded and decompressed in the reboot handler, nothing is written to p7, then the robot reboots.`, {ok:"Dry run", title:"Flash dry run", check:po.check}))) return;
-  } else if(!(await uiConfirm(po.text+`\n\nFlash "${f.name}" to p7 (rootfs)? It overwrites the running system${poff?", then switches the robot off at the battery; turn it back on with the battery's power button":" and reboots into the new image"}. Make sure you have a backup — a failed write needs USB (maskrom) recovery.`, {danger:true, ok:"Flash rootfs", title:"Flash rootfs (p7)", check:po.check}))) return;
+    if(!(await uiConfirm(po.text+nameNote+`\n\nDry run: "${f.name}" is uploaded and decompressed in the reboot handler, nothing is written to p7, then the robot reboots.`, {ok:"Dry run", title:"Flash dry run", check:po.check}))) return;
+  } else if(!(await uiConfirm(po.text+nameNote+`\n\nFlash "${f.name}" to p7 (rootfs)? It overwrites the running system${poff?", then switches the robot off at the battery; turn it back on with the battery's power button":" and reboots into the new image"}. Make sure you have a backup — a failed write needs USB (maskrom) recovery.`, {danger:true, ok:"Flash rootfs", title:"Flash rootfs (p7)", check:po.check}))) return;
   try{
     setFlashBar(0);
     const up = await flashUploadFile(f);
     if(!up.ok){ $("flashMsg").innerHTML = `<span class="bad">${esc(up.error||"upload failed")}</span>`; return; }
-    $("flashMsg").textContent = "uploaded "+fmtBytes(up.bytes)+" — verifying…";
+    const md5Note = up.md5_verified ? ` · md5 ✓ ${up.md5_tag}` : "";
+    $("flashMsg").textContent = "uploaded "+fmtBytes(up.bytes)+md5Note+" — verifying…";
     const v = await api("/api/flash","POST",{action:"verify"});
     let force = false;
     if(!v.ok){
@@ -1376,7 +1391,7 @@ async function flashGo(dry){
       } else { $("flashMsg").innerHTML = `<span class="bad">${esc(v.error||"image failed verification")}</span>`; return; }
     }
     const lbl = v.label ? ` "${esc(v.label)}"` : "";
-    $("flashMsg").innerHTML = `<span class="${force?'warn':'ok'}">image ${force?'accepted (label override)':'OK'} — ext4${lbl}, ${fmtBytes(v.fs_bytes)}</span> — ${dry?"starting dry-run…":"flashing…"}`;
+    $("flashMsg").innerHTML = `<span class="${force?'warn':'ok'}">image ${force?'accepted (label override)':'OK'} — ext4${lbl}, ${fmtBytes(v.fs_bytes)}${esc(md5Note)}</span> — ${dry?"starting dry-run…":"flashing…"}`;
     const r = await api("/api/flash","POST",{action:"flash",mode:dry?"dry":"real",confirm:dry?true:"FLASH",poweroff:poff,force,posture_ok:true});
     if(r.error){ $("flashMsg").innerHTML = `<span class="bad">${esc(r.error)}</span>`; return; }
     if(r.rebooting){ startFlashCountdown(flashEst(v.fs_bytes, dry), dry, r.poweroff); }
