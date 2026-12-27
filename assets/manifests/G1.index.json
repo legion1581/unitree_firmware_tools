@@ -189,6 +189,66 @@
           "patched_md5": "745632b409da17b322db5340ae6e0706"
         }
       }
+    },
+    {
+      "firmware": "1.5.7",
+      "package_id": "unitree_secondary_dev_g1_1.5.7",
+      "zip": "unitree_secondary_dev_g1_1.5.7_v1.zip",
+      "zip_md5": "e1a46e291363e9d99a9685e0fe7526f7",
+      "zip_size": 13858354,
+      "manifest": "G1_1.5.7.json",
+      "files": {
+        "master_service": {
+          "dest": "/unitree/module/master_service/master_service",
+          "original_md5": "3be0730d733addd1c144297033087d96",
+          "patched_md5": "7994ab1ed91be212e15fa10ae741f6bf"
+        },
+        "basic_service_check": {
+          "dest": "/unitree/robot/tool/basic_service_check",
+          "original_md5": "4d2bc437a0a89701ab47d71ac036eda6",
+          "patched_md5": "0ef5b7c655dee391b03c72584c31ac42"
+        },
+        "basic_service": {
+          "dest": "/unitree/module/basic_service/basic_service",
+          "original_md5": "31b56cda3ca3139f866392af39348366",
+          "patched_md5": "2379f9006ea33424e99c702acea772c9"
+        },
+        "net-init": {
+          "dest": "/unitree/etc/master_service/cmd/net-init",
+          "original_md5": "d5b4497a6458e522bc27da5e502edee2",
+          "patched_md5": "745632b409da17b322db5340ae6e0706"
+        }
+      }
+    },
+    {
+      "firmware": "1.5.8",
+      "package_id": "unitree_secondary_dev_g1_1.5.8",
+      "zip": "unitree_secondary_dev_g1_1.5.8_v1.zip",
+      "zip_md5": "6f29418cead45d57c5bc4db4e9ef29be",
+      "zip_size": 13858354,
+      "manifest": "G1_1.5.8.json",
+      "files": {
+        "master_service": {
+          "dest": "/unitree/module/master_service/master_service",
+          "original_md5": "3be0730d733addd1c144297033087d96",
+          "patched_md5": "7994ab1ed91be212e15fa10ae741f6bf"
+        },
+        "basic_service_check": {
+          "dest": "/unitree/robot/tool/basic_service_check",
+          "original_md5": "4d2bc437a0a89701ab47d71ac036eda6",
+          "patched_md5": "0ef5b7c655dee391b03c72584c31ac42"
+        },
+        "basic_service": {
+          "dest": "/unitree/module/basic_service/basic_service",
+          "original_md5": "31b56cda3ca3139f866392af39348366",
+          "patched_md5": "2379f9006ea33424e99c702acea772c9"
+        },
+        "net-init": {
+          "dest": "/unitree/etc/master_service/cmd/net-init",
+          "original_md5": "d5b4497a6458e522bc27da5e502edee2",
+          "patched_md5": "745632b409da17b322db5340ae6e0706"
+        }
+      }
     }
   ]
 }
